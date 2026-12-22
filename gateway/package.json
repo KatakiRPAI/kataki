@@ -15,15 +15,15 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.7",
-    "better-auth": "1.7.7",
+    "@better-auth/passkey": "1.7.31",
+    "better-auth": "1.7.31",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.8",
-    "@electric-sql/pglite-socket": "^0.2.11",
-    "@types/node": "^24.19.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.4",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
