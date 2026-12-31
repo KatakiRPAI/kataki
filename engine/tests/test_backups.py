@@ -1,5 +1,9 @@
+import json
+import os
 import shutil
 import sqlite3
+import subprocess
+import sys
 
 from fastapi.testclient import TestClient
 
@@ -83,8 +87,45 @@ def test_a_damaged_library_can_still_be_replaced(tmp_path):
     conn.close()
     path.write_bytes(b"not a library" * 999)
     backups.request_restore(path, made["name"])
+    assert backups.damaged(path)
     assert backups.apply_pending(path)
-    assert _names(path) == ["Mira"]
+    assert _names(path) == ["Mira"] and not backups.damaged(path)
+    assert any("-damaged" in b["name"] for b in backups.listing(path))  # the broken file is kept
+
+
+def test_what_counts_as_a_damaged_library(tmp_path):
+    path = tmp_path / "library.db"
+    assert not backups.damaged(path)  # nothing there yet: a new library
+    path.touch()
+    assert not backups.damaged(path)
+    path.unlink()
+    conn = db.connect(path)
+    with conn:
+        for n in range(400):
+            conn.execute(
+                "INSERT INTO lib_items (kind, name) VALUES ('character', ?)", (f"{n}" * 90,)
+            )
+    backups.make(conn, path)
+    conn.close()
+    assert not backups.damaged(path)
+    whole = path.read_bytes()
+    path.write_bytes(whole[: len(whole) // 2])  # cut short by a power cut
+    assert backups.damaged(path)
+    path.write_bytes(b"")
+    assert backups.damaged(path)
+
+
+def test_the_engine_says_a_library_is_damaged_and_changes_nothing(tmp_path):
+    path = tmp_path / "library.db"
+    path.write_bytes(b"not a library" * 999)
+    env = {**os.environ, "KATAKI_HOME": str(tmp_path), "KATAKI_TOKEN": "t", "HF_HUB_OFFLINE": "1"}
+    ran = subprocess.run(
+        [sys.executable, "-m", "kataki", "serve", "--db", str(path)],
+        env=env, capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert ran.returncode == 5
+    assert json.loads(ran.stdout.splitlines()[1])["error"]["code"] == "LIBRARY_DAMAGED"
+    assert path.read_bytes() == b"not a library" * 999
 
 
 def test_old_backups_go_past_the_number_kept(tmp_path):

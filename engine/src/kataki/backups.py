@@ -105,6 +105,24 @@ def _copy(source: Path, target: Path) -> None:
         src.close()
 
 
+def damaged(db_path: Path) -> bool:
+    """Whether the library's file can no longer be read as one. No file yet is a new library; an
+    empty one beside backups is a library that was lost."""
+    if not db_path.exists():
+        return False
+    if db_path.stat().st_size == 0:
+        return bool(listing(db_path))
+    try:
+        conn = sqlite3.connect(db_path)
+        try:
+            return conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok"
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as e:
+        # only a broken file: a busy or unreadable one is another trouble, with its own error
+        return (e.sqlite_errorcode & 0xFF) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
 def apply_pending(db_path: Path) -> bool:
     """At start, before the library opens: finish a restore that was asked for. The library is
     replaced only once it is copied and the backup has been read in full; if either fails, it
@@ -133,6 +151,7 @@ def apply_pending(db_path: Path) -> bool:
                 _copy(db_path, kept)
             except sqlite3.DatabaseError:  # too damaged to read: keep its files as they are
                 kept.unlink(missing_ok=True)
+                kept = kept.with_name(f"library-{stamp}-damaged.db")
                 shutil.copy2(db_path, kept)
                 for p, k in zip(_beside(db_path), _beside(kept), strict=True):
                     if p.exists():
