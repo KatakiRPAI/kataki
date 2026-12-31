@@ -2,7 +2,7 @@
 // (docs/specs/2026-10-02-profiles-and-accounts.md §2). Node only, no Electron, so
 // profiles.check.ts can run it.
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 export type Pin = { salt: string; hash: string }
@@ -109,6 +109,19 @@ export function moveLibrary(from: string, to: string): void {
     throw e
   }
 }
+
+/** A library's backups that a person would go back to, newest first: not the copies a restore set
+ *  aside, which may be the damaged library itself. The engine keeps them in `backups/` beside it. */
+export function backupsOf(folder: string): { name: string; at: Date }[] {
+  const dir = join(folder, 'backups')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => /^library-.*\.db$/.test(f) && !/-(damaged|before-restore)\.db$/.test(f))
+    .map((name) => ({ name, at: statSync(join(dir, name)).mtime }))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+}
+/** Ask the engine to put a backup back as it next starts (backups.py › apply_pending). */
+export const askRestore = (folder: string, name: string): void => writeFileSync(join(folder, 'restore-pending'), JSON.stringify({ name }))
 
 /** Take a profile off the list. Its folder stays where it is. */
 export function forget(p: Profiles, id: string): Profiles {
