@@ -20,6 +20,7 @@ blobs/
 .env
 .env.online
 online/
+!app/src/online/
 
 # os / editor
 .DS_Store

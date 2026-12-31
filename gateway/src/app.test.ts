@@ -477,6 +477,14 @@ test('a backup email hears of changes once it has confirmed itself, and can do n
   await post('/api/auth/change-password', { currentPassword: 'the second pass phrase', newPassword: 'the third pass phrase!', revokeOtherSessions: false }, { cookie })
   assert.deepEqual(mails.slice(before).map((m) => m.to).sort(), [backup, email])
 
+  // a changed email is approved from the account's own address: the backup one gets no link
+  before = mails.length
+  assert.equal((await post('/api/auth/change-email', { newEmail: 'next@example.com', callbackURL: '/app/' }, { cookie })).status, 200)
+  const asked = mails.slice(before)
+  assert.deepEqual(asked.map((m) => m.to).sort(), [backup, email])
+  assert.match(asked.find((m) => m.to === email)!.text, /open this link/)
+  assert.doesNotMatch(asked.find((m) => m.to === backup)!.text, /token=|\/api\//)
+
   // it hears; it cannot get in
   before = mails.length
   await post('/api/auth/request-password-reset', { email: backup, redirectTo: '/app/' })

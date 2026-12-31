@@ -5,6 +5,7 @@ next start, before the library opens; what was there is backed up first, so it c
 """
 
 import json
+import logging
 import shutil
 import sqlite3
 import time
@@ -64,7 +65,8 @@ def prune(db_path: Path, keep: str) -> None:
     if limit is None:
         return
     for p in _newest_first(db_path)[limit:]:
-        p.unlink(missing_ok=True)
+        for f in (p, *_beside(p)):
+            f.unlink(missing_ok=True)
 
 
 def due(db_path: Path, every: str) -> bool:
@@ -85,22 +87,63 @@ def request_restore(db_path: Path, name: str) -> None:
     (db_path.parent / PENDING).write_text(json.dumps({"name": name}))
 
 
+def _beside(p: Path) -> list[Path]:
+    """The two files SQLite may keep next to a library; the first holds its newest changes."""
+    return [p.with_name(p.name + "-wal"), p.with_name(p.name + "-shm")]
+
+
+def _copy(source: Path, target: Path) -> None:
+    """A whole copy, with what is still only in `-wal`: after a crash that is the newest work."""
+    src = sqlite3.connect(source)
+    try:
+        dest = sqlite3.connect(target)
+        try:
+            src.backup(dest)
+        finally:
+            dest.close()
+    finally:
+        src.close()
+
+
 def apply_pending(db_path: Path) -> bool:
-    """At start, before the library opens: finish a restore that was asked for."""
+    """At start, before the library opens: finish a restore that was asked for. The library is
+    replaced only once it is copied and the backup has been read in full; if either fails, it
+    stays as it was."""
     marker = db_path.parent / PENDING
     if not marker.exists():
         return False
-    name = json.loads(marker.read_text())["name"]
-    source = folder(db_path) / name
-    if source.is_file():
+    fresh = db_path.with_name(db_path.name + ".restoring")
+    try:
+        name = json.loads(marker.read_text())["name"]
+        source = folder(db_path) / name
+        if not source.is_file():
+            raise FileNotFoundError(name)
+        fresh.unlink(missing_ok=True)
+        _copy(source, fresh)
+        check = sqlite3.connect(fresh)
+        try:
+            if check.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError(f"{name} is damaged")
+        finally:
+            check.close()
         if db_path.exists():  # what was there is kept, so restoring can be undone
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            shutil.copy2(db_path, folder(db_path) / f"library-{stamp}-before-restore.db")
-        for extra in (
-            db_path.with_name(db_path.name + "-wal"),
-            db_path.with_name(db_path.name + "-shm"),
-        ):
+            kept = folder(db_path) / f"library-{stamp}-before-restore.db"
+            try:
+                _copy(db_path, kept)
+            except sqlite3.DatabaseError:  # too damaged to read: keep its files as they are
+                kept.unlink(missing_ok=True)
+                shutil.copy2(db_path, kept)
+                for p, k in zip(_beside(db_path), _beside(kept), strict=True):
+                    if p.exists():
+                        shutil.copy2(p, k)
+        for extra in _beside(db_path):
             extra.unlink(missing_ok=True)
-        shutil.copy2(source, db_path)
+        fresh.replace(db_path)
+    except (OSError, ValueError, KeyError, sqlite3.Error) as e:
+        logging.getLogger(__name__).error("the restore did not happen: %s", e)
+        fresh.unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
+        return False
     marker.unlink()
     return True

@@ -2,6 +2,8 @@
 // (docs/specs/2026-10-02-kataki-online.md §5). The desktop and a self-hosted Kataki have no
 // gateway, and nothing here changes them. Auth routes are called with fetch: no new dependency.
 
+import { belongsTo, forget } from './kept'
+
 export type Me = { id: string; name: string; email: string; username?: string | null; twoFactorEnabled?: boolean | null; deleteAt?: string | null }
 export type Session = 'none' | 'signed-out' | Me // none: there is no gateway here
 
@@ -19,7 +21,9 @@ export async function session(): Promise<Session> {
     if (!r.ok || !r.headers.get('content-type')?.includes('json')) return 'none'
     const got = (await r.json()) as { user?: Me; session?: { token: string } } | null
     here = got?.session?.token ?? ''
-    return got?.user ? (me = got.user) : 'signed-out'
+    if (!got?.user) return 'signed-out'
+    belongsTo(got.user.id)
+    return (me = got.user)
   } catch {
     return 'none'
   }
@@ -67,5 +71,6 @@ export async function passkeySignIn(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   await auth('/sign-out').catch(() => {})
+  forget()
   location.reload()
 }

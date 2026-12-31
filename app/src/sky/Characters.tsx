@@ -175,7 +175,7 @@ export default function Characters() {
         <DeleteCharacter c={deleting} stories={stories} onClose={() => setDeleting(undefined)}
           onGone={(hide) => { const id = deleting.id; setHidden((h) => (hide ? [...h, id] : h.filter((x) => x !== id))) }} />
       )}
-      {importing && <ImportCards names={items.map((i) => i.name)} onClose={() => setImporting(false)} onDone={reload} byName={(n) => items.find((i) => i.name.toLowerCase() === n.toLowerCase())} />}
+      {importing && <ImportCards items={items} onClose={() => setImporting(false)} onDone={reload} />}
       {grouping && (
         <GroupDialog group={grouping === 'new' ? undefined : grouping} people={people} places={items.filter((i) => i.kind === 'place' && !i.data.unlisted)}
           onClose={() => setGrouping(undefined)}
@@ -219,10 +219,12 @@ function GroupDialog({ group, people, places, onClose, onSave }: {
   )
 }
 
-type Row = { file: File; look?: Look; bad?: boolean; dupe?: Item; choice: 'both' | 'replace' | 'skip'; done?: boolean }
+type Row = { file: File; look?: Look; bad?: boolean; failed?: boolean; dupe?: Item; made?: Item; choice: 'both' | 'replace' | 'skip'; done?: boolean }
 
 /** D4: character cards in, read first, added only on Import. */
-export function ImportCards({ onClose, onDone, byName }: { names: string[]; onClose: () => void; onDone: () => void; byName: (n: string) => Item | undefined }) {
+export function ImportCards({ items, onClose, onDone }: { items: Item[]; onClose: () => void; onDone: () => void }) {
+  // only a character can be replaced by a card: never a persona, a place or a plot of that name
+  const byName = (n: string) => items.find((i) => i.kind === 'character' && !isPersona(i) && i.name.toLowerCase() === n.toLowerCase())
   const [rows, setRows] = useState<Row[]>([])
   const [examples, setExamples] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -240,16 +242,27 @@ export function ImportCards({ onClose, onDone, byName }: { names: string[]; onCl
     }
     setRows(read)
   }
-  const going = rows.filter((r) => !r.bad && r.choice !== 'skip')
+  const going = rows.filter((r) => !r.bad && !r.done && r.choice !== 'skip')
   const run = async () => {
     setBusy(true)
+    let failed = 0
     for (const r of going) {
-      if (r.choice === 'replace' && r.dupe) await api(`/library/${r.dupe.id}`, 'DELETE')
-      const made = await sendFile<{ item: Item }>('/import/card', r.file)
-      const item = made.item
-      const data = { ...item.data, source: 'imported' as const, ...(examples ? {} : { example_dialogue: '' }) }
-      await api(`/library/${item.id}`, 'PATCH', { data })
-      setRows((all) => all.map((x) => (x === r ? { ...x, done: true } : x)))
+      try {
+        const item = (r.made ??= (await sendFile<{ item: Item }>('/import/card', r.file)).item) // trying again never makes a second one
+        const data = { ...item.data, source: 'imported' as const, ...(examples ? {} : { example_dialogue: '' }) }
+        await api(`/library/${item.id}`, 'PATCH', { data })
+        // the one it replaces goes last, once the new one is whole
+        if (r.choice === 'replace' && r.dupe) await api(`/library/${r.dupe.id}`, 'DELETE')
+        setRows((all) => all.map((x) => (x.file === r.file ? { ...x, done: true, failed: false } : x)))
+      } catch {
+        failed++
+        setRows((all) => all.map((x) => (x.file === r.file ? { ...x, failed: true } : x)))
+      }
+    }
+    setBusy(false)
+    if (failed) { // the window stays open, with what went wrong beside each card
+      onDone()
+      return toast(t('toast.importFailed', { n: failed }), { icon: 'alert' }, 8000)
     }
     onDone()
     toast(t('toast.imported', { n: going.length, skipped: rows.length - going.length }), { icon: 'download' }, 6000)
@@ -290,8 +303,8 @@ export function ImportCards({ onClose, onDone, byName }: { names: string[]; onCl
                           onChange={(v) => setRows((all) => all.map((x) => (x === r ? { ...x, choice: choices.find(([, k]) => t(k) === v)?.[0] ?? 'skip' } : x)))} />
                       </div>
                     )}
-                    <K.StatePill tone={r.done ? 'ok' : r.bad || r.choice === 'skip' ? 'muted' : 'accent'}>
-                      {t(r.done ? 'imp.done' : r.bad || r.choice === 'skip' ? 'imp.skipped' : 'imp.ready')}
+                    <K.StatePill tone={r.done ? 'ok' : r.failed ? 'bad' : r.bad || r.choice === 'skip' ? 'muted' : 'accent'}>
+                      {t(r.done ? 'imp.done' : r.failed ? 'imp.failed' : r.bad || r.choice === 'skip' ? 'imp.skipped' : 'imp.ready')}
                     </K.StatePill>
                   </div>
                 ))}
