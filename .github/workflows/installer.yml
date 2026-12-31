@@ -39,7 +39,7 @@ jobs:
         run: |
           $setup = Get-Item app/release/Kataki-Setup-*.exe
           Start-Process $setup /S -Wait
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs' 'Kataki'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs' 'kataki'
           if (-not (Test-Path "$dir/Kataki.exe")) { Get-ChildItem "$env:LOCALAPPDATA/Programs"; throw 'it was not installed' }
           & "$dir/Kataki.exe" --smoke | Tee-Object -Variable said
           if (-not ($said -match 'SMOKE PASS')) { throw 'it did not start' }
