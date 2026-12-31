@@ -1,4 +1,5 @@
 import json
+import sys
 
 import httpx2
 import keyring
@@ -37,6 +38,25 @@ def memory_keyring():
 def no_builtin_embedder(monkeypatch):
     """Tests never download the built-in embedding model; the ones about it bring a fake."""
     monkeypatch.setattr(embed, "builtin", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def close_libraries(monkeypatch):
+    """Closes the libraries a test opened and left open: Python 3.13+ warns about each one when it
+    is collected, in whatever test happens to be running then. One the engine itself opened is
+    left alone, so a leak in our own code still fails the build."""
+    connect, opened = db.connect, []
+
+    def tracked(path):
+        conn = connect(path)
+        if not sys._getframe(1).f_globals["__name__"].startswith("kataki"):
+            opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(db, "connect", tracked)
+    yield
+    for conn in opened:
+        conn.close()
 
 
 _WANTED = after.wanted

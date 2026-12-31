@@ -24,8 +24,7 @@ def test_a_backup_is_made_listed_and_restored_at_the_next_start(tmp_path, backen
         assert api.post(f"/backups/{made['name']}/restore").status_code == 202
     conn.close()
     assert backups.apply_pending(path)
-    names = [r[0] for r in sqlite3.connect(path).execute("SELECT name FROM lib_items")]
-    assert names == ["Mira"]  # back to the backup
+    assert _names(path) == ["Mira"]  # back to the backup
     assert any("before-restore" in b["name"] for b in backups.listing(path))  # and undoable
 
 

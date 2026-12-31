@@ -16,16 +16,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  engine:
+  engine-tests:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # 3.12: what we develop on and the oldest we support. 3.14: what the Dockerfile runs.
+        python: ['3.12', '3.14']
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
     env:
-      UV_PYTHON: '3.12' # what we develop on; the runner's own Python moves without us
+      UV_PYTHON: ${{ matrix.python }} # named here; the runner's own Python moves without us
     defaults:
       run:
         working-directory: engine
@@ -41,6 +43,21 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+
+  engine:
+    # The two engine checks the main ruleset requires by name: both pass only when every
+    # engine-tests job did. always(), because GitHub counts a skipped required check as passed.
+    needs: engine-tests
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.engine-tests.result }}
 
   app:
     runs-on: ubuntu-latest
