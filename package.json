@@ -1,7 +1,7 @@
 {
   "name": "kataki-rpai",
   "private": true,
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.10.0",
   "scripts": {
     "check": "corepack pnpm run check:engine && corepack pnpm run check:app && corepack pnpm run check:gateway",
     "check:engine": "cd engine && uv run ruff check . && uv run ruff format --check . && uv run pytest -q",
