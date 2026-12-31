@@ -5,7 +5,7 @@ FROM node:24-slim AS web
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 WORKDIR /src/app
 RUN corepack enable
-COPY app/package.json app/pnpm-lock.yaml ./
+COPY app/package.json app/pnpm-lock.yaml app/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY app/ ./
 RUN pnpm run build:web

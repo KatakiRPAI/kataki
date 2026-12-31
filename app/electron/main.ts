@@ -2,12 +2,12 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
-import { add, cleanName, current, forget, kind, load, lost, moveLibrary, needsPicker, pinOk, rename, save, setPin, shown, synced, type Profile, type Profiles } from './profiles.js'
+import { add, askRestore, backupsOf, cleanName, current, forget, kind, load, lost, moveLibrary, needsPicker, pinOk, rename, save, setPin, shown, synced, type Profile, type Profiles } from './profiles.js'
 
 const here = dirname(fileURLToPath(import.meta.url)) // app/dist-electron
 const appRoot = join(here, '..')
@@ -24,8 +24,9 @@ function fail(message: string): void {
   app.exit(1)
 }
 
-// The dev library and downloaded models stay in the repo (KATAKI_HOME moves them, e.g. for a scratch run).
-const home = process.env.KATAKI_HOME ? resolve(process.env.KATAKI_HOME) : join(repoRoot, '.dev')
+// Installed, the first library and downloaded models are in this person's own app data; in
+// development they stay in the repo. KATAKI_HOME moves them, e.g. for a scratch run.
+const home = process.env.KATAKI_HOME ? resolve(process.env.KATAKI_HOME) : app.isPackaged ? join(app.getPath('userData'), 'library') : join(repoRoot, '.dev')
 
 // Profiles (docs/specs/2026-10-02-profiles-and-accounts.md §2): each is a name and the folder that
 // holds its library; the list is ours, the engine opens one library. The smoke test and KATAKI_DB
@@ -36,14 +37,25 @@ let profiles: Profiles = { last: 'main', profiles: [{ id: 'main', name: 'Main', 
 const keep = (p: Profiles): Profiles => { save(profilesFile(), (profiles = p)); return p }
 
 /** The open profile's library can't be used. Ask what to do; returns once there is something new to try. */
-function choose(message: string, detail: string, can: { retry?: boolean; locate?: boolean }): void {
+function choose(message: string, detail: string, can: { retry?: boolean; locate?: boolean; restore?: boolean }): void {
   for (;;) {
     const me = current(profiles)
     const others = profiles.profiles.filter((p) => p.id !== me.id).slice(0, 3)
-    const options: [string, Profile?][] = [...(can.retry ? [['Try again']] : []), ...(can.locate ? [['Find the folder…']] : []), ...others.map((p) => [`Open ${p.name}`, p]), ['Quit']] as [string, Profile?][]
+    const [newest] = can.restore ? backupsOf(me.folder) : []
+    const options: [string, Profile?][] = [...(newest ? [['Restore the newest backup'], ['Choose a backup…']] : []), ...(can.restore ? [['Open its folder']] : []), ...(can.retry ? [['Try again']] : []), ...(can.locate ? [['Find the folder…']] : []), ...others.map((p) => [`Open ${p.name}`, p]), ['Quit']] as [string, Profile?][]
     const [hit, other] = options[dialog.showMessageBoxSync({ type: 'warning', message, detail, buttons: options.map(([label]) => label), cancelId: options.length - 1, noLink: true })]
     if (other) { keep({ ...profiles, last: other.id }); return }
     if (hit === 'Try again') return
+    if (hit === 'Restore the newest backup') { askRestore(me.folder, newest.name); return }
+    if (hit === 'Choose a backup…') {
+      const dir = join(me.folder, 'backups')
+      const file = dialog.showOpenDialogSync({ title: 'Choose a backup', defaultPath: dir, filters: [{ name: 'Kataki backups', extensions: ['db'] }], properties: ['openFile'] })?.[0]
+      if (!file) continue
+      if (resolve(dirname(file)) !== resolve(dir)) { dialog.showMessageBoxSync({ type: 'info', message: 'That file is not in the backups folder', detail: `Copy it to this folder first, then choose it there:\n${dir}` }); continue }
+      askRestore(me.folder, basename(file))
+      return
+    }
+    if (hit === 'Open its folder') { void shell.openPath(me.folder); continue }
     if (hit === 'Quit') { quitting = true; app.exit(0); process.exit(0) }
     const folder = dialog.showOpenDialogSync({ title: `Where is ${me.name}?`, properties: ['openDirectory'] })?.[0]
     if (!folder) continue
@@ -109,12 +121,15 @@ async function libraryFolder(): Promise<string> {
   }
 }
 
-/** The engine would not open the library (3: made by a newer Kataki, 4: open in another one). */
+/** The engine would not open the library (3: made by a newer Kataki, 4: open in another one, 5: damaged). */
 function libraryTrouble(code: number): void {
   if (quitting) return
   const me = current(profiles)
   if (code === 4) choose(`${me.name} is open in another Kataki`, 'Close the other one and try again, or open another profile.', { retry: true })
-  else choose(`${me.name} was made by a newer Kataki`, 'Update Kataki to open it, or open another profile.', {})
+  else if (code === 5) {
+    const [newest] = backupsOf(me.folder)
+    choose(`${me.name} is damaged`, `Its library cannot be read:\n${join(me.folder, 'library.db')}\n\n${newest ? `The newest backup is from ${newest.at.toLocaleString()}. Anything written after that is not in it.` : 'There are no backups of it.'}\nThe damaged file is kept.`, { restore: true, retry: true })
+  } else choose(`${me.name} was made by a newer Kataki`, 'Update Kataki to open it, or open another profile.', {})
   quitting = true
   app.relaunch()
   app.exit(0)
@@ -142,15 +157,16 @@ async function addProfile(win: BrowserWindow, name: unknown): Promise<Profile | 
 
 let libraryDb = ''
 async function startEngine(token: string, db: string): Promise<number> {
-  // ponytail: dev layout only (the repo venv). M5 packaging swaps in the bundled runtime path.
-  const python = join(repoRoot, 'engine', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  // installed: the Python the installer carries (pack/engine.mjs); in development, the repo's venv
+  const python = app.isPackaged ? join(process.resourcesPath, 'engine', 'python.exe') : join(repoRoot, 'engine', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   libraryDb = db
-  const args = ['-m', 'kataki', 'serve', '--parent-watch', '--db', db]
+  // -I: nothing in the folder Kataki was started from, or in this person's Python settings, is ever imported
+  const args = ['-I', '-m', 'kataki', 'serve', '--parent-watch', '--db', db]
   // The engine watches its stdin: when this process ends for any reason, the pipe closes and it exits.
   const env = { ...process.env, KATAKI_TOKEN: token, KATAKI_HOME: home }
   engine = spawn(python, args, { env, stdio: ['pipe', 'pipe', 'inherit'] })
   engine.on('error', (err) => fail(`could not start ${python}: ${err.message}`))
-  engine.on('exit', (code) => (!single && (code === 3 || code === 4) ? libraryTrouble(code) : fail(`engine exited with code ${code}`)))
+  engine.on('exit', (code) => (!single && (code === 3 || code === 4 || code === 5) ? libraryTrouble(code) : fail(`engine exited with code ${code}`)))
   const [hello] = await once(createInterface({ input: engine.stdout! }), 'line')
   engine.stdout!.resume() // keep draining so the engine can never block on a full pipe
   return JSON.parse(hello).port
