@@ -4,10 +4,13 @@
 # `online/catalogue.db`, the service's models and prices (a library built for it, e.g. with
 # `uv run python engine/evals/dev_catalogue.py online/catalogue.db` for the fake model).
 # Only the gateway is published, on this machine's loopback: put a TLS proxy in front of it.
+# Each service has a memory limit, so on a shared server Kataki fails before anything else does.
 services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
     environment:
       POSTGRES_DB: kataki
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.online}
@@ -18,18 +21,31 @@ services:
       interval: 5s
       retries: 20
 
+  # Holds the network the gateway and the engine share, and does nothing else. When the gateway held
+  # it, a gateway that crashed came back in a new one, and the engine was out of reach until a restart.
+  net:
+    image: postgres:17 # already here; only its `sleep` is used
+    entrypoint: ["sleep", "infinity"]
+    init: true
+    restart: unless-stopped
+    mem_limit: 16m
+    memswap_limit: 16m
+    ports:
+      - "127.0.0.1:${KATAKI_PORT:-8787}:8787"
+
   gateway:
     build:
       context: .
       dockerfile: gateway/Dockerfile
     restart: unless-stopped
+    mem_limit: 320m
+    memswap_limit: 320m
+    network_mode: "service:net"
     env_file: .env.online
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/kataki
-      KATAKI_ENGINE: http://127.0.0.1:8788 # the engine shares this container's network: loopback only
+      KATAKI_ENGINE: http://127.0.0.1:8788 # the engine shares this network: loopback only
       KATAKI_CATALOGUE: /catalogue.db
-    ports:
-      - "127.0.0.1:${KATAKI_PORT:-8787}:8787"
     volumes:
       - cloud:/data/cloud
       - ./online/catalogue.db:/catalogue.db:ro
@@ -40,9 +56,11 @@ services:
   engine:
     build: .
     restart: unless-stopped
-    # In the gateway's network namespace, so the engine still binds 127.0.0.1 and nothing but the
+    mem_limit: 768m
+    memswap_limit: 768m
+    # In the same network namespace as the gateway, so the engine still binds 127.0.0.1 and nothing but the
     # gateway can reach it (hosted.py: no replay cache yet, so never a wider bind).
-    network_mode: "service:gateway"
+    network_mode: "service:net"
     env_file: .env.online
     command: ["uv", "run", "--no-sync", "kataki", "serve", "--hosted", "--port", "8788",
       "--root", "/data/libraries", "--catalogue", "/catalogue.db", "--gateway", "http://127.0.0.1:8787"]

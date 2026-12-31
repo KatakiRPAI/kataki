@@ -138,6 +138,11 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
       General's updates, start with the computer and closing the window show only in the desktop
       app; Data hides backups on disk and API keys online; About gains "Get the desktop app".
       Not done: "last backed up" for the service's own backups, which do not exist yet (G8).
+- [x] Memory limits (2026-12-31): every service in `compose.online.yaml` has one, about 1.6 GB
+      together, sized under 20 people playing at once and three 60 MB chat imports. A `net`
+      service holds the network the gateway and engine share, so either can crash and come back
+      by itself. Owed: a chat import holds up everyone else in the engine while it runs (10 MB
+      took 7 s).
 - [x] B · First run online ends with the starting balance, once (design brief 3, B; 2026-10-03): a
       toast as the first story opens (or the empty library), only when there is credit.
 - [x] T7 · A monthly limit you set (design brief 3 T7, 2026-10-03): Settings › Account › Spending
