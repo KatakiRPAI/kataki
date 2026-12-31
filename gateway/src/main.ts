@@ -52,6 +52,7 @@ export async function start(send: Send = mailer(process.env)) {
     secret: signing,
     key: need('KATAKI_GATEWAY_KEY'),
     prices: process.env.KATAKI_CATALOGUE ? pricesFrom(process.env.KATAKI_CATALOGUE) : {},
+    support: process.env.KATAKI_SUPPORT_EMAIL || undefined,
     web: process.env.KATAKI_WEB,
     starter: BigInt(Math.round(Number(process.env.KATAKI_STARTER_CREDIT ?? 0) * 1e6)),
     social: Object.keys(social),

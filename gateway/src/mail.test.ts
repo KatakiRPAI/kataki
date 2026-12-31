@@ -25,7 +25,7 @@ test('with a key, one POST to Resend carries the mail', async () => {
 
 test('a mail that fails does not take the request down with it', async () => {
   const send = mailer({ RESEND_API_KEY: 're_x', KATAKI_MAIL_FROM: 'k@kataki.test' }, (async () => { throw new TypeError('network down') }) as typeof fetch)
-  await send('qais@example.com', 'x', 'y') // resolves: logged, not thrown
+  assert.equal(await send('qais@example.com', 'x', 'y'), false) // resolves: logged, not thrown
   const refused = mailer({ RESEND_API_KEY: 're_x', KATAKI_MAIL_FROM: 'k@kataki.test' }, (async () => new Response('', { status: 422 })) as typeof fetch)
-  await refused('qais@example.com', 'x', 'y')
+  assert.equal(await refused('qais@example.com', 'x', 'y'), false)
 })

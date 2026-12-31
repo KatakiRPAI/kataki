@@ -279,6 +279,10 @@ ipcMain.on('kataki:open-online', (_e, url: unknown) => {
     if (process.env.KATAKI_ONLINE && typeof url === 'string' && new URL(url).origin === new URL(process.env.KATAKI_ONLINE).origin) void shell.openExternal(url)
   } catch { /* not an address */ }
 })
+// Feedback: a new issue on Kataki's own page, filled in, in the person's browser. Nowhere else.
+ipcMain.on('kataki:open-issue', (_e, url: unknown) => {
+  if (typeof url === 'string' && url.startsWith('https://github.com/KatakiRPAI/kataki/issues/new?')) void shell.openExternal(url)
+})
 // Settings › Profiles. Forgetting a profile takes it off the list; its folder is never touched.
 // The page is told a profile's name, folder and whether it has a PIN: never the PIN's hash.
 const listing = () => ({ current: current(profiles).id, list: profiles.profiles.map(shown), ask: !!profiles.ask })
