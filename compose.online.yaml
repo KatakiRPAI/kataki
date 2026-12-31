@@ -59,6 +59,8 @@ services:
     build: mail
     profiles: [mail]
     restart: unless-stopped
+    mem_limit: 96m
+    memswap_limit: 96m
     environment:
       MAIL_DOMAIN: ${KATAKI_MAIL_DOMAIN:-}
     volumes:
