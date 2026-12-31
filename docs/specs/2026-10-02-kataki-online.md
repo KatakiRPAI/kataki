@@ -171,6 +171,10 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
       operator, the contact, the host and the model services from its settings; other addresses can
       be given instead. Change them, and the version, whenever what is stored or sent changes. Owed:
       a lawyer's read before credit is sold.
+- [x] Our own mail server (2026-12-31), the owner's stopgap until a mail company: the `mail`
+      service (Postfix, send only, no published port) with `COMPOSE_PROFILES=mail`; the gateway
+      signs each mail (DKIM) and hands it over with `nodemailer`. `mail/README.md` has the DNS
+      records. `RESEND_API_KEY` still wins when set. Owed: a mail that arrives at a real provider.
 - [x] SERVICE_BUSY (design brief 3, New errors; 2026-10-03): online, a reply the service could
       not get from its model (unreachable, rate limited, key or model trouble) says "Kataki is busy
       right now" (nothing charged, line kept) and retries by itself every 10 s, instead of the

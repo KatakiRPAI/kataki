@@ -17,12 +17,14 @@
   "dependencies": {
     "@better-auth/passkey": "1.7.7",
     "better-auth": "1.7.7",
+    "nodemailer": "11.4.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@electric-sql/pglite-socket": "^0.2.11",
     "@types/node": "^24.19.0",
+    "@types/nodemailer": "8.0.2",
     "@types/pg": "^8.23.1",
     "typescript": "^7.0.2"
   }
