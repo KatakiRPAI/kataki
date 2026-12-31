@@ -49,9 +49,23 @@ services:
     volumes:
       - cloud:/data/cloud
       - ./online/catalogue.db:/catalogue.db:ro
+      - ${KATAKI_DKIM_FILE:-/dev/null}:/dkim.pem:ro
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Our own mail server, only with COMPOSE_PROFILES=mail (mail/README.md). No port is published.
+  mail:
+    build: mail
+    profiles: [mail]
+    restart: unless-stopped
+    environment:
+      MAIL_DOMAIN: ${KATAKI_MAIL_DOMAIN:-}
+    volumes:
+      - mailqueue:/var/spool/postfix
+    logging: # it names who was written to: kept small, overwritten
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
 
   engine:
     build: .
@@ -103,6 +117,7 @@ services:
         condition: service_healthy
 
 volumes:
+  mailqueue:
   pgdata:
   cloud:
   libraries:
