@@ -19,7 +19,7 @@ from kataki.cards import BadCard
 
 ZIP = b"PK\x03\x04"
 # The biggest thing any import route will take (a chat); read once, before anything is parsed,
-# because the parse itself is the expensive part and it runs on the engine's one thread.
+# because the parse itself is the expensive part and only one file is parsed at a time.
 MAX_BYTES = chats.MAX_BYTES
 # longest first: a UTF-32 LE mark begins with a UTF-16 LE one
 BOMS = (

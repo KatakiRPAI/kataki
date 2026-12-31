@@ -16,7 +16,7 @@ about, it makes them: a chat is never a reason to write over someone who already
 
 import json
 
-from kataki import chat, library
+from kataki import library
 from kataki.cards import BadCard
 
 MAX_BYTES = 64 * 1024 * 1024  # a chat, not an archive
@@ -112,9 +112,8 @@ def add(
 ) -> dict:
     """Bring a chat in as a new story: what was made, and anything that could not be read.
 
-    ponytail: a dozen statements and a couple of commits per line — 5000 messages take about
-    four seconds, which is fine for something done once. Batch the inserts if that ever stops
-    being true."""
+    The file is read before the first write, and each take is one insert, so the library is
+    locked for as short a time as it can be."""
     header, lines, broken, past = read(blob)
     notes = []
     if character_id is None:
@@ -169,7 +168,14 @@ def add(
             invented.append(name)
         return known[name.casefold()]
 
+    # What `chat.append_message` and `append_sibling` would write, without asking the library
+    # where the story stands after every line: nobody else can be writing in this one yet.
+    tick = conn.execute("SELECT minutes_per_turn FROM stories WHERE id=?", (story_id,)).fetchone()[
+        0
+    ]
+    leaf, now = None, 0
     made = takes = skipped = 0
+
     for m in lines:
         said, kept = _takes(m)
         if not said:
@@ -185,16 +191,21 @@ def add(
         else:
             role, who = "assistant", voice(name.strip()) if name else hers
 
-        first = chat.append_message(conn, story_id, role, said[0], speaker_id=who)
-        ids = [first] + [chat.append_sibling(conn, first, other) for other in said[1:]]
-        if m.get("is_system"):
-            with conn:
-                conn.execute(
-                    f"UPDATE messages SET hidden=1 WHERE id IN ({','.join('?' * len(ids))})", ids
-                )
-        chat.set_leaf(conn, story_id, ids[kept])  # the take they kept is the one it reads on
+        now += tick
+        hidden = 1 if m.get("is_system") else 0
+        ids = [
+            conn.execute(
+                "INSERT INTO messages(story_id, parent_id, role, speaker_id, text, story_time,"
+                " scene_id, hidden) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                (story_id, leaf, role, who, text, now, scene_id, hidden),
+            ).lastrowid
+            for text in said
+        ]
+        leaf = ids[kept]  # the take they kept is the one it reads on
         made += 1
         takes += len(ids) - 1
+    with conn:  # and with it, the lines above
+        conn.execute("UPDATE stories SET active_leaf_id=? WHERE id=?", (leaf, story_id))
 
     if invented:
         notes.append(f"{', '.join(invented)} spoke in this chat and were made friends too.")

@@ -164,6 +164,14 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
       not get from its model (unreachable, rate limited, key or model trouble) says "Kataki is busy
       right now" (nothing charged, line kept) and retries by itself every 10 s, instead of the
       desktop's server and key words; the Scene no longer asks for `/providers` online.
+- [x] One person's import no longer holds up everyone else (2027-01-01): `/import/look`, `card`,
+      `chat` and `kataki` are read and written in one import thread, one at a time for the whole
+      process, on a connection of their own and in one transaction (a chat that fails half way
+      now leaves nothing). The library's own changes wait for its import; reads do not. Chats
+      are also written with one insert a line. Measured on one Windows machine: during a 10 MB chat
+      another account waited 10.7 s before and under 0.3 s now. Not done: one very large JSON
+      object (30 MB) can still hold others up for about a second, as Python parses it in one go;
+      `/stories/{id}/lorebook` and the exports still run on the event loop.
 
 G1–G6 are A1–A6 of the profiles spec.
 

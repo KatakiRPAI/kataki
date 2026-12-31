@@ -8,13 +8,16 @@ if this ever serves many).
 
 import asyncio
 import contextlib
+import contextvars
 import functools
 import hmac
 import json
 import logging
 import shutil
 import sqlite3
+import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
@@ -40,6 +43,7 @@ from kataki import (
     chats,
     clock,
     cloud,
+    db,
     draft,
     extract,
     features,
@@ -319,6 +323,11 @@ class WebApp(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
+# Imports run here, one at a time for the whole process: online it is every user's engine, and
+# two large files parsed at once would hold twice the memory.
+IMPORTS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="import")
+
+
 def create_app(
     conn: sqlite3.Connection,
     token: str,
@@ -363,10 +372,52 @@ def create_app(
                 return
         raise HTTPException(401, "missing or invalid token")
 
-    async def this_host():
+    writable = asyncio.Event()  # cleared while an import is writing to this library
+    writable.set()
+
+    async def this_host(request: Request):
         """Every request runs on its host's channel (async: the ContextVar is set in the
-        request's own task, so its turn and anything it pokes inherit it)."""
+        request's own task, so its turn and anything it pokes inherit it). One that may write
+        waits here for an import into this library to finish: waiting for SQLite's lock would
+        hold up the event loop, and with it everyone else."""
         features.CURRENT.set(host.channel())
+        if request.method not in ("GET", "HEAD"):
+            await writable.wait()
+
+    async def in_import_thread(work):
+        """Run `work()` off the event loop, on this request's channel, after any import that is
+        already running."""
+        context = contextvars.copy_context()
+
+        def run():
+            # Every statement of everyone else's gives Python's lock away and has to win it back
+            # from the parse: at the usual 5 ms a time, a page of them adds up to seconds.
+            before = sys.getswitchinterval()
+            sys.setswitchinterval(0.0005)
+            try:
+                return context.run(work)
+            finally:
+                sys.setswitchinterval(before)
+
+        return await asyncio.get_running_loop().run_in_executor(IMPORTS, run)
+
+    async def importing(work, connect=db.whole):
+        """`work(conn)` in the import thread, on a connection of its own (`connect`), with this
+        library's other writers held back. What it writes is seen by no one until it is done.
+
+        ponytail: a reply already streaming, or a background read, does not wait here; if it
+        writes in the moment an import does, it waits for SQLite, on the loop."""
+        loop, path = asyncio.get_running_loop(), db.file_of(conn)
+
+        def run():
+            loop.call_soon_threadsafe(writable.clear)
+            try:
+                with connect(path) as own:
+                    return work(own)
+            finally:
+                loop.call_soon_threadsafe(writable.set)
+
+        return await in_import_thread(run)
 
     def local_only():
         """Routes about this machine (providers and keys, backups on disk) exist only here, and
@@ -900,7 +951,8 @@ def create_app(
     async def look_at_import(request: Request):
         """What this file would become, before anything is made of it. Makes nothing."""
         try:
-            return intake.look(await request.body())
+            blob = await request.body()
+            return await in_import_thread(lambda: intake.look(blob))
         except cards.BadCard as e:
             raise HTTPException(422, str(e)) from None
 
@@ -909,7 +961,8 @@ def create_app(
         """A Character Card PNG, JSON or CHARX becomes a new friend. Never a merge: importing
         the same card twice makes two, which is the only safe thing to do with someone's name."""
         try:
-            return cards.add(conn, await request.body())
+            blob = await request.body()
+            return await importing(lambda own: cards.add(own, blob))
         except cards.BadCard as e:
             raise HTTPException(422, str(e)) from None
 
@@ -984,7 +1037,9 @@ def create_app(
         """A `.kataki` poured into this library, which must be empty."""
         try:
             keep = () if host.local_routes else archive.MANAGED  # online: the service's own
-            return archive.restore(conn, await request.body(), keep)
+            blob = await request.body()
+            # `restore` keeps its own transaction (it attaches the file outside it)
+            return await importing(lambda own: archive.restore(own, blob, keep), db.beside)
         except archive.BadArchive as e:
             raise HTTPException(422, str(e)) from None
 
@@ -997,20 +1052,21 @@ def create_app(
     ):
         """A SillyTavern chat becomes a new story, swipes and all. Say which friends it is
         about, or the chat's own two names are made into friends."""
-        for item_id in (character_id, persona_id):
-            item = library.get_item(conn, item_id) if item_id is not None else None
-            if item_id is not None and (item is None or item["kind"] != "character"):
-                raise HTTPException(422, f"library item {item_id} is not a character")
-        if character_id is not None and character_id == persona_id:
-            raise HTTPException(422, "one person cannot be both sides of a chat")
-        try:
+        blob = await request.body()
+
+        def add(own):
+            for item_id in (character_id, persona_id):
+                item = library.get_item(own, item_id) if item_id is not None else None
+                if item_id is not None and (item is None or item["kind"] != "character"):
+                    raise HTTPException(422, f"library item {item_id} is not a character")
+            if character_id is not None and character_id == persona_id:
+                raise HTTPException(422, "one person cannot be both sides of a chat")
             return chats.add(
-                conn,
-                await request.body(),
-                character_id=character_id,
-                persona_id=persona_id,
-                title=title,
+                own, blob, character_id=character_id, persona_id=persona_id, title=title
             )
+
+        try:
+            return await importing(add)
         except cards.BadCard as e:
             raise HTTPException(422, str(e)) from None
 

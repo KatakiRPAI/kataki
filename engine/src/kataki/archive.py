@@ -221,7 +221,6 @@ def restore(conn: sqlite3.Connection, blob: bytes, keep: tuple[str, ...] = ()) -
                     raise BadArchive(
                         f"the library in this file has no {missing[0]}, so it is not a library."
                     )
-                _room_for_it(conn, ours)
                 _copy(conn, incoming, ours, settings_too="settings" in keep)
                 pictures = _pictures(conn, z)
         except BadArchive:
@@ -237,7 +236,8 @@ def restore(conn: sqlite3.Connection, blob: bytes, keep: tuple[str, ...] = ()) -
 def _copy(
     conn: sqlite3.Connection, incoming: Path, tables: list[str], settings_too: bool = False
 ) -> None:
-    """Every row, in one transaction: either the whole library arrives or none of it does.
+    """Every row, in one transaction: either the whole library arrives or none of it does. The
+    check for room is inside it, so nothing can be written here between the two.
     Keys are off while it lands — half a library never satisfies its own references — and
     checked in full before the commit."""
     conn.commit()  # `foreign_keys` is a no-op inside a transaction, so nothing may be open
@@ -245,6 +245,8 @@ def _copy(
     conn.execute("ATTACH DATABASE ? AS incoming", (str(incoming),))
     try:
         with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            _room_for_it(conn, tables)
             for table in (t for t in REPLACED if t in tables):
                 conn.execute(f'DELETE FROM main."{table}"')
             for table in tables:
