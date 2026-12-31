@@ -315,7 +315,7 @@ button.k-shortrow, button.k-job { width: 100%; background: transparent; border: 
 .pc__badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px solid var(--hairline); }
 .si { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--text); overflow: auto; }
 .si__sky { position: absolute; inset: 0; pointer-events: none; }
-.si__card { position: relative; width: min(420px, calc(100vw - 32px)); padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+.si__card { position: relative; box-sizing: border-box; width: min(476px, calc(100vw - 32px)); padding: 28px; display: flex; flex-direction: column; gap: 16px; }
 .si__title { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 32px; }
 .si__legal { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .si__legal a { color: var(--accent-text); text-decoration: underline; padding: 4px 0; }
