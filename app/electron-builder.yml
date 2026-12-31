@@ -1,0 +1,33 @@
+# The Windows installer (docs/specs/2026-09-29-repo-infrastructure.md, Phase 4). `pnpm -C app pack:win`
+# first builds the engine with its own Python (pack/engine.mjs), so nothing has to be installed beside Kataki.
+appId: com.katakirpai.kataki
+productName: Kataki
+# the installed app's own names: its folder, and %APPDATA%\Kataki for its data. Development keeps `kataki-app`.
+extraMetadata:
+  name: kataki
+  productName: Kataki
+directories:
+  output: release
+  buildResources: pack
+files:
+  - dist/**
+  - dist-electron/**
+  - electron/picker.html
+  - package.json
+  # the page is one bundle in dist/, so no package is needed at run time
+  - '!node_modules/**'
+extraResources:
+  - from: build-engine
+    to: engine
+    filter: ['**/*']
+npmRebuild: false
+publish: null
+win:
+  icon: pack/icon.png
+  target: [nsis]
+nsis:
+  oneClick: true # for this person only: no administrator, no questions
+  perMachine: false
+  deleteAppDataOnUninstall: false # stories are never removed with the program
+  uninstallDisplayName: Kataki
+  artifactName: Kataki-Setup-${version}.${ext}

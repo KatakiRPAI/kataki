@@ -24,8 +24,9 @@ function fail(message: string): void {
   app.exit(1)
 }
 
-// The dev library and downloaded models stay in the repo (KATAKI_HOME moves them, e.g. for a scratch run).
-const home = process.env.KATAKI_HOME ? resolve(process.env.KATAKI_HOME) : join(repoRoot, '.dev')
+// Installed, the first library and downloaded models are in this person's own app data; in
+// development they stay in the repo. KATAKI_HOME moves them, e.g. for a scratch run.
+const home = process.env.KATAKI_HOME ? resolve(process.env.KATAKI_HOME) : app.isPackaged ? join(app.getPath('userData'), 'library') : join(repoRoot, '.dev')
 
 // Profiles (docs/specs/2026-10-02-profiles-and-accounts.md §2): each is a name and the folder that
 // holds its library; the list is ours, the engine opens one library. The smoke test and KATAKI_DB
@@ -156,10 +157,11 @@ async function addProfile(win: BrowserWindow, name: unknown): Promise<Profile | 
 
 let libraryDb = ''
 async function startEngine(token: string, db: string): Promise<number> {
-  // ponytail: dev layout only (the repo venv). M5 packaging swaps in the bundled runtime path.
-  const python = join(repoRoot, 'engine', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  // installed: the Python the installer carries (pack/engine.mjs); in development, the repo's venv
+  const python = app.isPackaged ? join(process.resourcesPath, 'engine', 'python.exe') : join(repoRoot, 'engine', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   libraryDb = db
-  const args = ['-m', 'kataki', 'serve', '--parent-watch', '--db', db]
+  // -I: nothing in the folder Kataki was started from, or in this person's Python settings, is ever imported
+  const args = ['-I', '-m', 'kataki', 'serve', '--parent-watch', '--db', db]
   // The engine watches its stdin: when this process ends for any reason, the pipe closes and it exits.
   const env = { ...process.env, KATAKI_TOKEN: token, KATAKI_HOME: home }
   engine = spawn(python, args, { env, stdio: ['pipe', 'pipe', 'inherit'] })
