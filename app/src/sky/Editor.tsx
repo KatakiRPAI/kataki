@@ -6,6 +6,7 @@ import { storiesWith } from '../characters'
 import { K } from '../ds'
 import { useLibrary, useLoad, utc, useTitle } from '../hooks'
 import { Overlay } from '../overlay'
+import { keptAt } from '../online/session'
 import { t, type Key } from '../strings'
 import { err, type Shown } from '../errors'
 import { lines as linesOf } from './Profile'
@@ -300,7 +301,7 @@ export default function Editor() {
               </div>
             </>
           )}
-          <div className="privacy"><K.Icon name="lock" size={16} /><span>{t('ed.saved')}</span></div>
+          <div className="privacy"><K.Icon name="lock" size={16} /><span>{t('ed.saved', { where: keptAt() })}</span></div>
         </aside>
       </div>
 

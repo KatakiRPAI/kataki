@@ -14,8 +14,9 @@ import { t, type Key } from '../strings'
 import { openFeedback } from './Feedback'
 
 let open = false
+let first = '' // what was typed to open it
 const subs = new Set<() => void>()
-export const openPalette = () => { open = true; subs.forEach((f) => f()) }
+export const openPalette = (typed = '') => { first = typed; open = true; subs.forEach((f) => f()) }
 const close = () => { open = false; subs.forEach((f) => f()) }
 
 /** C4: who you play as in new stories. */
@@ -73,7 +74,7 @@ export function Palette() {
 
   useEffect(() => {
     if (!isOpen) return
-    setQ('')
+    setQ(first)
     setAt(0)
     index().catch(() => {}) // warm the library for where each hit goes
   }, [isOpen])

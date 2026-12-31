@@ -15,7 +15,7 @@ import { openFeedback } from './Feedback'
 import { ModelPicker } from './ModelPicker'
 import Top from './Top'
 import { classify, err } from '../errors'
-import { account } from '../online/session'
+import { account, keptAt } from '../online/session'
 
 type Found = { name: string; base_url: string; models: string[] }
 
@@ -56,7 +56,7 @@ export function Opening() {
           { label: t('op.model'), detail: steps.model ?? t('op.modelWait'), state: steps.model ? 'done' : steps.library ? 'doing' : 'wait' },
         ]} />
         {steps.failed && <K.Alert title={t('op.failed')} code="LIBRARY_UNREADABLE" actions={<K.Button variant="primary" onClick={run}>{t('op.retry')}</K.Button>}>{err('LIBRARY_UNREADABLE', { file: 'library.db', folder: 'the library folder' }).body}</K.Alert>}
-        <div className="privacy"><K.Icon name="lock" size={16} /><span>{t('op.privacy')}</span></div>
+        <div className="privacy"><K.Icon name="lock" size={16} /><span>{t('op.privacy', { where: keptAt() })}</span></div>
       </main>
     </div>
   )
@@ -106,7 +106,6 @@ function Doors() {
       </div>
       <div className="row" style={{ gap: 12, fontSize: 16, fontWeight: 600 }}><K.Icon name="shield" size={20} color="var(--ok)" /><span>{t('fr.private')}</span></div>
       <div className="fr__doors">
-        <K.DoorCard icon="flame" eyebrow={t('fr.startTag')} title={t('fr.start')} actions={<K.Button variant="primary" disabled>{t('fr.start')}</K.Button>}>{t('fr.startBody')}</K.DoorCard>
         <K.DoorCard icon="server" eyebrow={server ? t('fr.serverFound') : t('fr.server')} title={t('fr.server')} recommended={!!server}
           actions={<>{server ? <K.Button variant="primary" onClick={use}>{t('fr.use')}</K.Button> : <K.Button onClick={() => navigate('/welcome/server')}>{t('fr.add')}</K.Button>}
             <K.Button variant="ghost" onClick={() => again()}>{t('fr.look')}</K.Button></>}>

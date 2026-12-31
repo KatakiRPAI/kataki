@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { api, type ActivityEvent, type Item, type Person, type Provider, type RoleRow, type Story, type StorySummary } from '../api'
 import { K } from '../ds'
 import { face, scenery, twelve, useLibrary, useLoad, utc } from '../hooks'
+import { keptAt } from '../online/session'
 import { relative, t } from '../strings'
 import { err } from '../errors'
 import { byShipped, isDraft, said } from '../characters'
@@ -224,7 +225,7 @@ function Privacy() {
   return (
     <div className="privacy">
       <K.Icon name="lock" size={16} />
-      <span>{t('home.privacy')}</span>
+      <span>{t('home.privacy', { where: keptAt() })}</span>
       <a href="/settings/data">{t('home.whereData')}</a>
     </div>
   )

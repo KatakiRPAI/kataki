@@ -29,6 +29,11 @@ export async function session(): Promise<Session> {
   }
 }
 
+/** Where this library is kept, for every text that says so: Kataki's servers (`online`), a server
+ *  someone runs for themselves (`server`), or the computer in front of you (`here`). */
+export const keptAt = (): 'online' | 'server' | 'here' =>
+  me ? 'online' : window.kataki || /^(localhost|127\.|\[::1\])/.test(location.hostname) ? 'here' : 'server'
+
 export type AuthError = { code?: string; message?: string }
 /** Refused because the sign-in is more than ten minutes old: signing in again clears it. */
 export const stale = (x: unknown): boolean => (x as AuthError | null)?.code === 'SESSION_NOT_FRESH'
