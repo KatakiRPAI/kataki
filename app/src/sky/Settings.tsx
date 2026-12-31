@@ -10,7 +10,7 @@ import Top from './Top'
 import { useLibrary, useLoad } from '../hooks'
 import { setPref, usePrefs } from '../prefs'
 import { complete, lang, LANGUAGES, RTL, switchLanguage, t, type Key } from '../strings'
-import { account } from '../online/session'
+import { account, keptAt } from '../online/session'
 import Account from './settings/Account'
 import Data from './settings/Data'
 import { Overlay } from '../overlay'
@@ -255,6 +255,9 @@ function Memory() {
   )
 }
 
+// where the desktop app can be downloaded: set in the web build once there is a release
+const DESKTOP = import.meta.env.VITE_DESKTOP_URL as string | undefined
+
 function About() {
   const [health] = useLoad(() => api<{ version: string }>('/health'), [])
   const os = navigator.userAgent.includes('Windows') ? 'Windows' : navigator.userAgent.includes('Mac') ? 'macOS' : 'Linux'
@@ -264,15 +267,17 @@ function About() {
         <span className="ab-mark">K</span>
         <div style={{ flex: 1 }}>
           <div className="ab-name">{t('ab.identity')}</div>
-          <div className="t-meta">{t('ab.version', { v: health?.version ?? '…', os })}</div>
+          <div className="t-meta">{t('ab.version', { v: health?.version ?? '…', os, where: keptAt() })}</div>
         </div>
-        <K.ButtonGroup>
-          <K.Button size="sm" icon="refresh" disabled>{t('ab.check')}</K.Button>
-        </K.ButtonGroup>
+        {window.kataki && ( // the website and a server are updated by whoever runs them
+          <K.ButtonGroup>
+            <K.Button size="sm" icon="refresh" disabled>{t('ab.check')}</K.Button>
+          </K.ButtonGroup>
+        )}
       </div>
-      {account() && ( // design brief 3: a small, friendly way to the free desktop app
+      {account() && DESKTOP && ( // design brief 3: a small, friendly way to the free desktop app
         <K.SettingsSection title={t('ab.desktop')}>
-          <K.SettingsRow title={t('ab.desktop')} description={t('ab.desktopSub')}><K.Button size="sm" icon="download" href="https://github.com/KatakiRPAI/kataki/releases">{t('ab.desktopGet')}</K.Button></K.SettingsRow>
+          <K.SettingsRow title={t('ab.desktop')} description={t('ab.desktopSub')}><K.Button size="sm" icon="download" href={DESKTOP}>{t('ab.desktopGet')}</K.Button></K.SettingsRow>
         </K.SettingsSection>
       )}
       <K.SettingsSection title={t('ab.tell')} note={t('ab.tellNote')}>

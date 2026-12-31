@@ -1,0 +1,28 @@
+# The website's backups are made and put back for real, in Docker, whenever they change
+# (backup/test.sh, docs/operations.md). Weekly too: the images they are built on move.
+name: backup
+
+on:
+  pull_request:
+    paths: ['backup/**', '.github/workflows/backup.yml']
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: backup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash backup/test.sh

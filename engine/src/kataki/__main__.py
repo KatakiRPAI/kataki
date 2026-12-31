@@ -44,6 +44,10 @@ def serve(db_path: Path, parent_watch: bool, port: int = 0, web: Path | None = N
         print(json.dumps({"error": {"code": "LIBRARY_IN_USE", "message": str(e)}}), flush=True)
         sys.exit(4)
     backups.apply_pending(db_path)  # a restore asked for last time happens before the library opens
+    if backups.damaged(db_path):  # the shell offers the backups; without one, the folder is named
+        message = f"The library is damaged: {db_path}. Backups are in {backups.folder(db_path)}."
+        print(json.dumps({"error": {"code": "LIBRARY_DAMAGED", "message": message}}), flush=True)
+        sys.exit(5)
     try:
         conn = db.connect(db_path)
     except db.LibraryTooNew as e:  # the shell reads this second line and says it
