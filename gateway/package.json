@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "description": "Kataki online: accounts, the session, the ledger, and the signed proxy to the engine",
   "type": "module",
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.10.0",
   "engines": {
     "node": ">=24"
   },
@@ -15,8 +15,8 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.7",
-    "better-auth": "1.7.7",
+    "@better-auth/passkey": "1.7.16",
+    "better-auth": "1.7.16",
     "nodemailer": "11.4.1",
     "pg": "^8.23.1"
   },

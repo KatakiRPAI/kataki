@@ -2,3 +2,4 @@ allowBuilds:
   electron-winstaller: false # the Squirrel installer, which we do not make
 overrides:
   tar@7: ^8.2.3 # electron-builder asks for an older one with known holes
+  semver@7: ^7.8.6
