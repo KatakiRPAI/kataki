@@ -65,3 +65,30 @@ def test_serve_announces_port_then_exits_when_parent_closes_stdin(tmp_path):
             assert proc.wait(timeout=10) == 0
         finally:
             proc.kill()
+
+
+def test_serve_exits_at_once_while_the_embedding_model_downloads(tmp_path):
+    # the download's own threads would otherwise be waited for, with the library still locked
+    code = """
+import sys, threading, time
+from pathlib import Path
+from kataki import __main__, embed
+embed.builtin = lambda: threading.Thread(target=time.sleep, args=(60,), daemon=False).start()
+__main__.serve(Path(sys.argv[1]), True)
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", code, str(tmp_path / "l.db")],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        env={**os.environ, "KATAKI_TOKEN": TOKEN},
+        text=True,
+    ) as proc:
+        try:
+            port = json.loads(proc.stdout.readline())["port"]
+            assert httpx2.get(
+                f"http://127.0.0.1:{port}/health", headers=AUTH, timeout=20
+            ).is_success
+            proc.stdin.close()
+            assert proc.wait(timeout=20) == 0
+        finally:
+            proc.kill()

@@ -66,6 +66,11 @@ def serve(db_path: Path, parent_watch: bool, port: int = 0, web: Path | None = N
 
         threading.Thread(target=watch, daemon=True).start()
     server.run(sockets=[sock])
+    # The app has shut down. Leave now: a model still downloading has threads Python would wait for,
+    # and until this process ends the library stays locked to the next Kataki.
+    conn.close()
+    sys.stdout.flush()
+    os._exit(0)
 
 
 def serve_hosted(args: argparse.Namespace) -> None:
