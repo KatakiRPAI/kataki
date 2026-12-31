@@ -74,6 +74,7 @@ export async function exportOf(c: AccountConfig, who: Who): Promise<object> {
     account: user,
     signInMethods: await rows('SELECT "providerId", "createdAt" FROM account WHERE "userId" = $1 ORDER BY "createdAt"'),
     sessions: await rows('SELECT "createdAt", "expiresAt", "ipAddress", "userAgent" FROM session WHERE "userId" = $1 ORDER BY "createdAt"'),
+    termsAccepted: await rows('SELECT version, at FROM terms_accepted WHERE user_id = $1 ORDER BY at'),
     balanceMicroDollars: Number(await balance(c.pool, who.id)),
     credit: await rows('SELECT micros, reason, at FROM credit WHERE user_id = $1 ORDER BY id'),
     usage: await rows('SELECT usage_id, micros, role, model, prompt_tokens, cached_tokens, completion_tokens, estimated, used_at FROM usage WHERE user_id = $1 ORDER BY used_at'),
@@ -103,6 +104,7 @@ export async function sweep(c: AccountConfig, now = new Date()): Promise<number>
     try {
       if ((await forget(c, id)) !== 200) continue
       if (c.cloud) await forgetCloud({ pool: c.pool, origin: c.origin, ...c.cloud } satisfies CloudConfig, id) // its snapshots and linked computers too
+      await c.pool.query('DELETE FROM terms_accepted WHERE user_id = $1', [id])
       await internalAdapter.deleteUserSessions(id)
       await internalAdapter.deleteAccounts(id)
       await internalAdapter.deleteUser(id)

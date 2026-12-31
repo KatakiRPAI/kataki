@@ -11,6 +11,7 @@ import { makeAuth, migrateAuth, socialFrom, type Send } from './auth.ts'
 import { mailer } from './mail.ts'
 import { migrate } from './db.ts'
 import type { Prices } from './money.ts'
+import { pagesFrom, termsFrom } from './terms.ts'
 
 function need(name: string): string {
   const v = process.env[name]
@@ -18,8 +19,8 @@ function need(name: string): string {
   return v
 }
 
-/** The service's price table: the `prices` setting of the same catalogue the engine is given. */
-export function pricesFrom(catalogue: string): Prices {
+/** Read the same catalogue the engine is given. */
+function fromCatalogue<T>(catalogue: string, read: (db: DatabaseSync) => T): T {
   // a file that never changes: no lock and no -shm, so it can be a read-only mount (hosted.py
   // reads it the same way, and refuses one with changes left in its -wal, as this does)
   if (existsSync(`${catalogue}-wal`) && statSync(`${catalogue}-wal`).size) throw new Error(`${catalogue}-wal holds changes not yet in the catalogue: open and close it once first`)
@@ -27,12 +28,21 @@ export function pricesFrom(catalogue: string): Prices {
   at.searchParams.set('immutable', '1')
   const db = new DatabaseSync(at, { readOnly: true })
   try {
-    const row = db.prepare("SELECT value FROM settings WHERE key = 'prices'").get() as { value: string } | undefined
-    return row ? JSON.parse(row.value) : {}
+    return read(db)
   } finally {
     db.close()
   }
 }
+
+/** The service's price table: the catalogue's `prices` setting. */
+export const pricesFrom = (catalogue: string): Prices => fromCatalogue(catalogue, (db) => {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'prices'").get() as { value: string } | undefined
+  return row ? JSON.parse(row.value) : {}
+})
+
+/** The model services it uses, for the privacy page. */
+export const servicesFrom = (catalogue: string): string[] => fromCatalogue(catalogue, (db) =>
+  (db.prepare('SELECT name FROM providers ORDER BY id').all() as { name: string }[]).map((p) => p.name))
 
 export async function start(send: Send = mailer(process.env)) {
   const origin = need('KATAKI_ORIGIN')
@@ -56,6 +66,8 @@ export async function start(send: Send = mailer(process.env)) {
     web: process.env.KATAKI_WEB,
     starter: BigInt(Math.round(Number(process.env.KATAKI_STARTER_CREDIT ?? 0) * 1e6)),
     social: Object.keys(social),
+    terms: termsFrom(process.env, origin),
+    pages: pagesFrom(process.env, process.env.KATAKI_CATALOGUE ? servicesFrom(process.env.KATAKI_CATALOGUE) : [], Object.keys(social)),
     // the test processor pays without money: for development and staging, never production
     payments: process.env.KATAKI_PAYMENTS === 'test' ? { processor: 'test' as const } : undefined,
   })

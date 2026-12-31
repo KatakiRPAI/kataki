@@ -24,7 +24,7 @@ export default function Leaving() {
   )
 }
 
-function Delete({ onClose }: { onClose: () => void }) {
+export function Delete({ onClose }: { onClose: () => void }) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [stale, setStale] = useState(false) // signed in too long ago to do this
