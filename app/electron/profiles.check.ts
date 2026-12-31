@@ -1,9 +1,9 @@
 // Run with: node app/electron/profiles.check.ts (Node 24 strips the types). Fails loudly if the profile list breaks.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { add, cleanName, current, forget, kind, load, lost, moveLibrary, needsPicker, pinOk, rename, save, setPin, shown, synced, validPin } from './profiles.ts'
+import { add, askRestore, backupsOf, cleanName, current, forget, kind, load, lost, moveLibrary, needsPicker, pinOk, rename, save, setPin, shown, synced, validPin } from './profiles.ts'
 import { existsSync, readFileSync } from 'node:fs'
 
 const tmp = mkdtempSync(join(tmpdir(), 'kataki-profiles-'))
@@ -106,4 +106,14 @@ assert.throws(() => moveLibrary(from, to), /not empty/)
 assert.throws(() => moveLibrary(join(tmp, 'nowhere'), join(tmp, 'elsewhere')), /no library/)
 assert.equal(existsSync(join(tmp, 'elsewhere')), false)
 
+
+assert.deepEqual(backupsOf(main.folder), [], 'no backups yet')
+mkdirSync(join(main.folder, 'backups'), { recursive: true })
+for (const [i, name] of ['library-20260101-000000.db', 'library-before-v10-from-v9.db', 'library-20260103-000000-before-restore.db', 'library-20260104-000000-damaged.db', 'library-20260104-000000-damaged.db-wal', 'notes.txt'].entries()) {
+  writeFileSync(join(main.folder, 'backups', name), '')
+  utimesSync(join(main.folder, 'backups', name), 1000 + i, 1000 + i)
+}
+assert.deepEqual(backupsOf(main.folder).map((b) => b.name), ['library-before-v10-from-v9.db', 'library-20260101-000000.db'], 'newest first, without the copies a restore set aside')
+askRestore(main.folder, 'library-20260101-000000.db')
+assert.deepEqual(JSON.parse(readFileSync(join(main.folder, 'restore-pending'), 'utf8')), { name: 'library-20260101-000000.db' })
 console.log('profiles: ok')
