@@ -166,7 +166,11 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
 - [x] Terms are accepted before the site is used (2026-12-31): `KATAKI_TERMS_VERSION` and the
       addresses of the pages. Every account is asked once, however it was made, and again when the
       version changes; the version and time are kept (`terms_accepted`). Until then only taking the
-      library and deleting the account work. The texts are the owner's and are not written yet.
+      library and deleting the account work. The
+      site has its own pages, `/terms` and `/privacy` (`gateway/src/pages.ts`), which name the
+      operator, the contact, the host and the model services from its settings; other addresses can
+      be given instead. Change them, and the version, whenever what is stored or sent changes. Owed:
+      a lawyer's read before credit is sold.
 - [x] SERVICE_BUSY (design brief 3, New errors; 2026-10-03): online, a reply the service could
       not get from its model (unreachable, rate limited, key or model trouble) says "Kataki is busy
       right now" (nothing charged, line kept) and retries by itself every 10 s, instead of the

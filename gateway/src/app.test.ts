@@ -18,7 +18,7 @@ import { migrate } from './db.ts'
 import { feedback } from './feedback.ts'
 import { balance } from './ledger.ts'
 import { sign } from './sign.ts'
-import { termsFrom } from './terms.ts'
+import { pagesFrom, termsFrom } from './terms.ts'
 
 const SECRET = 'a signing secret of thirty-two b.'
 const KEY = 'the engine key'
@@ -89,7 +89,7 @@ before(async () => {
   await migrate(pool) // again: nothing to do, nothing breaks
   const config: GatewayConfig = { auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, key: KEY, prices: PRICES, web, starter: 1_000_000n, social: Object.keys(social), send, support: 'support@kataki.test', cloud, payments: { processor: 'test' } }
   handler = createGateway(config)
-  withTerms = (version) => { handler = createGateway(version ? { ...config, terms: { version, terms: 'https://kataki.test/terms', privacy: 'https://kataki.test/privacy' } } : config) }
+  withTerms = (version) => { handler = createGateway(version ? { ...config, terms: { version, terms: 'https://kataki.test/terms', privacy: 'https://kataki.test/privacy' }, pages: { '/terms': '<h1>Terms</h1>' } } : config) }
   leaving = { auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, send, cloud }
 })
 
@@ -720,6 +720,10 @@ test('terms: asked before anything opens, kept with the time, and asked again wh
     withTerms('1')
     assert.equal((await (await call('/api/providers')).json()).legal.version, '1')
     assert.equal((await (await call('/api/account/terms', { cookie })).json()).accept.version, '1')
+    const read = await call('/terms') // signed in or not
+    assert.equal(read.status, 200)
+    assert.match(read.headers.get('content-type')!, /text\/html/)
+    assert.equal(await read.text(), '<h1>Terms</h1>')
     assert.equal((await (await call('/stories', { cookie })).json()).code, 'TERMS')
     assert.equal((await post('/api/topup', { dollars: 10 }, { cookie })).status, 403)
     assert.equal((await call('/export/library', { cookie })).status, 200) // your own library is always yours to take
@@ -754,4 +758,20 @@ test('the web build is served, and nothing outside it', async () => {
   assert.match(asset.headers.get('cache-control')!, /immutable/)
   const out = await call('/app/..%2Foutside.txt')
   assert.doesNotMatch(await out.text(), /not yours/)
+})
+
+test("the site's own terms and privacy pages: served to anyone, true to the setup, and never half filled in", async () => {
+  const env = { KATAKI_TERMS_VERSION: '2026-12-31', KATAKI_OPERATOR: 'A <b>', KATAKI_SUPPORT_EMAIL: 'help@kataki.test', KATAKI_HOSTING: 'a server in Frankfurt' }
+  assert.deepEqual({ ...termsFrom(env, origin) }, { version: '2026-12-31', terms: `${origin}/terms`, privacy: `${origin}/privacy`, content: undefined, refunds: undefined })
+  for (const missing of ['KATAKI_OPERATOR', 'KATAKI_SUPPORT_EMAIL', 'KATAKI_HOSTING']) assert.throws(() => pagesFrom({ ...env, [missing]: '' }, [], []), new RegExp(missing))
+  assert.equal(pagesFrom({ KATAKI_TERMS_VERSION: '1', KATAKI_TERMS_URL: 'https://a.test/t', KATAKI_PRIVACY_URL: 'https://a.test/p' }, [], []), undefined)
+  const pages = pagesFrom(env, ['Maker & Co', 'Other'], ['github'])!
+  assert.match(pages['/privacy'], /Maker &amp; Co and Other/)
+  assert.match(pages['/privacy'], /GitHub:/)
+  assert.match(pages['/privacy'], /within 8 days/)
+  assert.ok(!pages['/privacy'].includes('Resend'))
+  for (const html of Object.values(pages)) {
+    assert.ok(html.includes('A &lt;b&gt;') && html.includes('mailto:help@kataki.test'))
+    assert.ok(!/undefined|NaN|\[object/.test(html))
+  }
 })

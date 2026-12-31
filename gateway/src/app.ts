@@ -35,6 +35,7 @@ export type GatewayConfig = {
   send: Send // mail (auth.ts)
   support?: string // where feedback is mailed (feedback.ts); absent: the app opens a GitHub issue instead
   terms?: Terms // what an account accepts before it is used (terms.ts); absent: nothing to accept
+  pages?: Record<string, string> // the terms and privacy pages this website serves itself (pages.ts), by path
   payments?: Payments // how credit is bought (topup.ts); absent: it cannot be, yet
   cloud?: { dir: string; maxBytes: number; limits?: CloudConfig['limits'] } // where snapshots from the desktop are kept (cloud.ts); absent: no cloud save
 }
@@ -114,6 +115,7 @@ export function createGateway(c: GatewayConfig): RequestListener {
         }
         return json(res, 405, { detail: 'method not allowed' })
       }
+      if (c.pages && Object.hasOwn(c.pages, path) && (req.method === 'GET' || req.method === 'HEAD')) return void res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' }).end(c.pages[path])
       if (path === '/') return void res.writeHead(302, { location: '/app/' }).end()
       // what the sign-in screen may offer; nothing secret
       if (path === '/api/providers') return json(res, 200, { social: c.social ?? [], feedback: !!c.support, legal: c.terms ?? null, payments: paying ? { amounts: AMOUNTS, test: paying.payments.processor === 'test' } : null })
