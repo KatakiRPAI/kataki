@@ -62,14 +62,17 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: kataki
-      RESTIC_REPOSITORY: ${KATAKI_BACKUP_REPOSITORY:-}
+      RESTIC_REPOSITORY: ${KATAKI_BACKUP_REPOSITORY:-/backups}
       RESTIC_PASSWORD: ${KATAKI_BACKUP_PASSWORD:-}
+      KATAKI_BACKUP_DAYS: ${KATAKI_BACKUP_DAYS:-7}
+      KATAKI_BACKUP_MAX_MB: ${KATAKI_BACKUP_MAX_MB:-5000}
       AWS_ACCESS_KEY_ID: ${KATAKI_BACKUP_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${KATAKI_BACKUP_KEY:-}
     volumes:
       - libraries:/engine # not read-only: SQLite needs its lock files to copy a library in use
       - cloud:/cloud
       - backupstate:/state
+      - ${KATAKI_BACKUP_DIR:-backups}:/backups # the default repository: a folder of the server, or a volume
     depends_on:
       postgres:
         condition: service_healthy
@@ -79,3 +82,4 @@ volumes:
   cloud:
   libraries:
   backupstate:
+  backups:

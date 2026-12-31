@@ -24,8 +24,8 @@ Legend: **[you]** you decided it · **[default]** an agent picked it, you have n
 6. **Going online**: the stack is packaged (`compose.online.yaml`) and runs in Docker. To put it
    on a server it needs a domain or subdomain and a host; your existing server would do for
    staging.
-7. **Backups of the website** [built, needs a storage place]: hourly, encrypted, kept 30 days
-   (`docs/operations.md`). You choose the bucket and hold the password. Until then the Data page online says nothing about
+7. **Backups of the website** [built]: hourly, encrypted, kept 7 days
+   and under 5 GB, on the server itself for now [you, 2026-12-31] (`docs/operations.md`). A bucket elsewhere can replace it. Until the site runs, the Data page online says nothing about
    backups rather than promise them.
 8. **Phone designs** [default, built]: the website works at 375 px with a stopgap layout (a tab
    bar at the bottom, nothing wider than the screen). When the designer draws the phone

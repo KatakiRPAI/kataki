@@ -6,12 +6,17 @@ For the setup in `compose.online.yaml`. Every command starts with
 ## Backups
 
 The `backup` service copies the database (accounts, balances, charges), every library and every
-cloud snapshot, every hour. Copies are encrypted before they leave the machine. Hourly copies are
-kept for a day and daily ones for 30 days, so something deleted is gone from the backups after 30
-days. Once a day part of the copies is read back.
+cloud snapshot, every hour. Copies are encrypted, and only what changed takes space. Hourly copies
+are kept for a day and daily ones for 7 days (`KATAKI_BACKUP_DAYS`), so something deleted is gone
+from the backups after that. When they pass 5 GB together (`KATAKI_BACKUP_MAX_MB`), the oldest are
+deleted until they fit; the newest is never deleted. Once a day part of the copies is read back.
 
-1. Make a storage bucket that is not on this machine, and an access key for that bucket only.
-2. Fill in the four `KATAKI_BACKUP_` lines in `.env.online`.
+They are kept on the server itself. That covers a mistake, a bad update or a damaged library, not
+the loss of the server. For that, use a storage bucket somewhere else.
+
+1. On the server: set `KATAKI_BACKUP_DIR` to a folder, on another disk than Docker's if there is
+   one. Or for a bucket: set `KATAKI_BACKUP_REPOSITORY` and its two keys, for that bucket only.
+2. Set `KATAKI_BACKUP_PASSWORD`.
 3. Keep `KATAKI_BACKUP_PASSWORD` and a copy of `.env.online` in a password manager. Without the
    password the backups cannot be opened.
 4. `dc up -d --build backup`, then `dc logs backup`. It says `backup: done`.

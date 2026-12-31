@@ -12,7 +12,7 @@ docker network create $N >/dev/null
 docker run -d --name $N-pg --network $N -e POSTGRES_DB=kataki -e POSTGRES_PASSWORD=pw postgres:17 >/dev/null
 run() {
   docker run --rm -i --network $N -e PGHOST=$N-pg -e PGUSER=postgres -e PGPASSWORD=pw -e PGDATABASE=kataki \
-    -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD="${PASSWORD-secret}" \
+    -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD="${PASSWORD-secret}" -e KATAKI_BACKUP_MAX_MB="${MAX_MB-5000}" \
     -v $N-engine:/engine -v $N-cloud:/cloud -v $N-state:/state -v $N-repo:/repo $N "$@"
 }
 is() { [ "$2" = "$3" ] || { echo "FAIL: $1: wanted '$3', got '$2'" >&2; exit 1; }; echo "ok: $1"; }
@@ -60,4 +60,17 @@ run bash -c "head -c 9000 /dev/urandom > /engine/libraries/ann/library.db; rm -f
 fails 'a damaged library makes the run fail' run backup.sh once
 run restore.sh library latest ben
 is "the others were still copied" "$(run sqlite3 /engine/libraries/ben/library.db 'SELECT group_concat(x) FROM t')" "ben one,ben new"
+
+# over the limit the oldest copies go, the newest stays and still opens
+run bash -c "rm -f /engine/libraries/ann/library.db*; sqlite3 /engine/libraries/ann/library.db \"CREATE TABLE t(x); INSERT INTO t VALUES('ann new')\""
+for hour in 01 02 03; do run bash -c "head -c 4000000 /dev/urandom > /tmp/old && restic backup --quiet --host kataki --tag hourly --time '2026-01-01 $hour:00:00' /tmp/old"; done
+run bash -c "head -c 4000000 /dev/urandom > /engine/libraries/ann/blobs/p.png"
+MAX_MB=10 run backup.sh once
+is "it fits the limit" "$(run bash -c 'test $(du -sb /repo | cut -f1) -le 10000000 && echo yes')" "yes"
+is "and still holds an older copy" "$(run bash -c 'restic snapshots --quiet --json | grep -o short_id | wc -l')" "2"
+run bash -c "rm -rf /engine/libraries/ann"
+run restore.sh library latest ann
+is "the newest copy is whole" "$(run bash -c 'stat -c %s /engine/libraries/ann/blobs/p.png; sqlite3 /engine/libraries/ann/library.db "SELECT x FROM t"' | paste -sd,)" "4000000,ann new"
+MAX_MB=1 fails 'the newest alone over the limit is reported' run backup.sh once
+is "and it is still there" "$(run bash -c 'restic snapshots --quiet --json | grep -o short_id | wc -l')" "1"
 echo "backups: ok"
