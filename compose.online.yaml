@@ -52,7 +52,30 @@ services:
     depends_on:
       - gateway
 
+  # Encrypted copies of the database, the libraries and the cloud snapshots, every hour, kept
+  # hourly for a day and daily for 30 (docs/operations.md). Unhealthy while nothing is backed up.
+  backup:
+    build: backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: kataki
+      RESTIC_REPOSITORY: ${KATAKI_BACKUP_REPOSITORY:-}
+      RESTIC_PASSWORD: ${KATAKI_BACKUP_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${KATAKI_BACKUP_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${KATAKI_BACKUP_KEY:-}
+    volumes:
+      - libraries:/engine # not read-only: SQLite needs its lock files to copy a library in use
+      - cloud:/cloud
+      - backupstate:/state
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
   cloud:
   libraries:
+  backupstate:
