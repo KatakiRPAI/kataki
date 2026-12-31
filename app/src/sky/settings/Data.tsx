@@ -10,7 +10,7 @@ import { loadPrefs, setPref, usePrefs } from '../../prefs'
 import { relative, t, type Key } from '../../strings'
 import { err } from '../../errors'
 import Cloud from './Cloud'
-import { account } from '../../online/session'
+import { account, keptAt } from '../../online/session'
 
 export default function Data() {
   const online = !!account()
@@ -41,7 +41,7 @@ export default function Data() {
   }
   return (
     <>
-      <K.Callout tone="privacy" title={t('da.privacy')}>{t('da.privacyBody')}</K.Callout>
+      <K.Callout tone="privacy" title={t('da.privacy', { where: keptAt() })}>{t('da.privacyBody', { where: keptAt() })}</K.Callout>
       {!!places?.length && (
         <K.SettingsSection title={t('da.where')}>
           {places.map((p) => (
@@ -80,7 +80,7 @@ export default function Data() {
             </K.Button>
           </K.SettingsRow>
         )}
-        <K.SettingsRow title={t('da.delete')} description={t('da.deleteSub')}><K.Button size="sm" variant="danger" onClick={() => setDeleting(true)}>{t('da.deleteBtn')}</K.Button></K.SettingsRow>
+        <K.SettingsRow title={t('da.delete')} description={t('da.deleteSub', { where: keptAt() })}><K.Button size="sm" variant="danger" onClick={() => setDeleting(true)}>{t('da.deleteBtn')}</K.Button></K.SettingsRow>
       </K.SettingsSection>
       <Cloud />
       {deleting && <DeleteSomething onClose={() => setDeleting(false)} onExport={exportAll} />}
@@ -172,7 +172,7 @@ function DeleteSomething({ onClose, onExport }: { onClose: () => void; onExport:
   }
   return (
     <Overlay onClose={onClose}>
-      <K.Dialog icon="trash" tone="bad" title={t('ds.title')} description={t('ds.desc')} note={what === 'everything' ? t('ds.restarts') : undefined} onClose={onClose}
+      <K.Dialog icon="trash" tone="bad" title={t('ds.title')} description={t('ds.desc', { where: keptAt() })} note={what === 'everything' ? t('ds.restarts') : undefined} onClose={onClose}
         actions={what === 'everything' ? [
           <K.Button key="k" variant="ghost" onClick={onClose}>{t('ds.keep')}</K.Button>,
           <K.Button key="e" variant="secondary" icon="download" onClick={onExport}>{t('ds.exportFirst')}</K.Button>,
@@ -185,7 +185,7 @@ function DeleteSomething({ onClose, onExport }: { onClose: () => void; onExport:
         {what === 'everything' && (
           <>
             <K.Callout tone="bad" title={t('ds.all')}>
-              {t('ds.allBody', { stories: stories?.length ?? 0, characters: count('character'), places: count('place') })} {t('ds.noCopy')}
+              {t('ds.allBody', { stories: stories?.length ?? 0, characters: count('character'), places: count('place') })} {t('ds.noCopy', { where: keptAt() })}
             </K.Callout>
             <K.TextField label={t('ds.type')} value={typed} onChange={setTyped} error={typed && !ok && typed.length >= t('ds.phrase').length ? t('ds.mismatch') : undefined} />
           </>

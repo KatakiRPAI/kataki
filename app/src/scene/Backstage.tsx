@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { api, type CastEntity, type ContextLog, type KnownMemory, type Message, type Mind, type MindNode, type Run, type Story } from '../api'
 import { K } from '../ds'
 import { face, useLibrary, useLoad } from '../hooks'
+import { keptAt } from '../online/session'
 import { t, type Key } from '../strings'
 
 type View = 'mind' | 'prompt' | 'memories' | 'logs'
@@ -136,7 +137,7 @@ export default function Backstage({ story, messages, cast, tick, focus, onForget
               a.download = `kataki-${story.id}.log`
               a.click()
             }}>
-            <span className="bs-t">{t('bs.logsNote')}</span>
+            <span className="bs-t">{t('bs.logsNote', { where: keptAt() })}</span>
             {(runs ?? []).map((r) => (
               <div key={r.id} className={`logl${r.error ? ' logl--error' : r.warnings.length ? ' logl--warn' : ''}`}>
                 <span>#{r.id}</span><span className="lv">{r.error ? 'error' : r.warnings.length ? 'warn' : 'info'}</span><span>{r.role ?? r.trigger}</span>

@@ -7,6 +7,7 @@ import { storyMenu } from './storyMenu'
 import { K } from '../ds'
 import { face, scenery, useLibrary, useLoad, utc } from '../hooks'
 import { Overlay, toast, withMenu } from '../overlay'
+import { keptAt } from '../online/session'
 import { relative, t, type Key } from '../strings'
 
 type Sort = 'played' | 'written' | 'time' | 'name'
@@ -214,7 +215,7 @@ export function Delete({ story, onClose, onExport, onDelete }: { story: Pick<Sto
   return (
     <Overlay onClose={onClose}>
       <K.Dialog icon="trash" tone="bad" title={t('delete.title', { story: story.title })} onClose={onClose}
-        description={t('delete.body', { lines: lines ?? 0, names })} note={t('delete.note')}
+        description={t('delete.body', { lines: lines ?? 0, names, where: keptAt() })} note={t('delete.note')}
         actions={[
           <K.Button key="k" variant="ghost" onClick={onClose}>{t('delete.keep')}</K.Button>,
           <K.Button key="e" variant="secondary" icon="download" onClick={onExport}>{t('delete.exportFirst')}</K.Button>,

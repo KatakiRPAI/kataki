@@ -19,7 +19,13 @@ export default function Top() {
         if (who) personaMenu(who, items, prefs.persona as number | null | undefined, navigate)
         else if (el.closest('.k-search')) { e.preventDefault(); openPalette() }
       }}
-      onFocus={(e) => { if ((e.target as Element).classList.contains('k-search__input')) { (e.target as HTMLElement).blur(); openPalette() } }}>
+      // Tab passes through the search box; Enter or typing opens it, like a click
+      onKeyDown={(e) => {
+        if (!(e.target as Element).classList.contains('k-search__input') || e.ctrlKey || e.metaKey || e.altKey) return
+        if (e.key !== 'Enter' && e.key.length !== 1) return
+        e.preventDefault()
+        openPalette(e.key === 'Enter' ? '' : e.key.trim())
+      }}>
       <K.TopBar {...face(persona)} />
     </div>
   )

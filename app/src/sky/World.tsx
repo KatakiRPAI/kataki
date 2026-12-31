@@ -6,6 +6,7 @@ import { isCharacter } from '../characters'
 import { K } from '../ds'
 import { face, scenery, useLibrary, useLoad, utc } from '../hooks'
 import { openMenu, Overlay, toast, withMenu, type MenuItem } from '../overlay'
+import { keptAt } from '../online/session'
 import { t, type Key } from '../strings'
 import { err } from '../errors'
 import Top from './Top'
@@ -291,7 +292,7 @@ function NewPlace({ item, books, onClose, onDone }: { item?: Item; books: Book[]
   }
   return (
     <Overlay onClose={onClose}>
-      <K.Dialog icon="map-pin" size="lg" title={item ? t('np.editTitle', { name: item.name }) : t('np.title')} description={item ? undefined : t('np.desc')} note={t('np.saved')} onClose={onClose}
+      <K.Dialog icon="map-pin" size="lg" title={item ? t('np.editTitle', { name: item.name }) : t('np.title')} description={item ? undefined : t('np.desc')} note={t('np.saved', { where: keptAt() })} onClose={onClose}
         actions={[<K.Button key="c" variant="ghost" onClick={onClose}>{t('np.cancel')}</K.Button>, <K.Button key="m" variant="primary" disabled={!name.trim()} onClick={save}>{t(item ? 'np.save' : 'np.make')}</K.Button>]}>
         {image
           ? <div className="row" style={{ gap: 14 }}><img src={mediaUrl(image)} alt="" className="w-thumb" /><K.Button size="sm" variant="ghost" onClick={() => setImage(undefined)}>{t('np.remove')}</K.Button></div>
