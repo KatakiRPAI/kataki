@@ -70,7 +70,41 @@ services:
     depends_on:
       - gateway
 
+  # Encrypted copies of the database, the libraries and the cloud snapshots, every hour, kept
+  # hourly for a day and daily for 30 (docs/operations.md). Unhealthy while nothing is backed up.
+  backup:
+    build: backup
+    hostname: kataki-backup # always the same, so restic can tell that a lock of its own is a dead one
+    restart: unless-stopped
+    mem_limit: 192m
+    memswap_limit: 192m
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: kataki
+      RESTIC_REPOSITORY: ${KATAKI_BACKUP_REPOSITORY:-/backups}
+      RESTIC_PASSWORD: ${KATAKI_BACKUP_PASSWORD:-}
+      KATAKI_BACKUP_DAYS: ${KATAKI_BACKUP_DAYS:-7}
+      KATAKI_BACKUP_MAX_MB: ${KATAKI_BACKUP_MAX_MB:-5000}
+      # keep restic small: without these it takes 170 to 250 MB, more the more processors there are
+      GOMEMLIMIT: 120MiB
+      GOMAXPROCS: "2"
+      RESTIC_READ_CONCURRENCY: "1"
+      AWS_ACCESS_KEY_ID: ${KATAKI_BACKUP_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${KATAKI_BACKUP_KEY:-}
+    volumes:
+      - libraries:/engine # not read-only: SQLite needs its lock files to copy a library in use
+      - cloud:/cloud
+      - backupstate:/state
+      - ${KATAKI_BACKUP_DIR:-backups}:/backups # the default repository: a folder of the server, or a volume
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
   cloud:
   libraries:
+  backupstate:
+  backups:
