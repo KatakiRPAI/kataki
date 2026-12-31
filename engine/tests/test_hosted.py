@@ -3,6 +3,7 @@ each, who they are only from the gateway's signed headers."""
 
 import asyncio
 import json
+import threading
 import time
 from collections import Counter
 from pathlib import Path
@@ -14,7 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from kataki import __main__ as cli
-from kataki import chat, db, extract, hosted, library, usage
+from kataki import chat, chats, db, extract, hosted, library, usage
 from kataki.llm import LLM, DailyCap, Endpoint, NoCredit, SpendCap
 from kataki.server import create_app
 
@@ -602,3 +603,100 @@ def test_the_catalogue_is_read_without_writing_beside_it(tmp_path):
     (tmp_path / "catalogue.db-wal").write_bytes(b"unsaved")
     with pytest.raises(ValueError, match="open and close it once"):
         hosted._catalogue(path)
+
+
+# --- one person's import never holds up anyone else ---------------------------------------------
+
+
+def a_chat(lines: int, words: int = 1) -> bytes:
+    said = [{"name": "Mira", "is_user": False, "mes": f"{i} " + "word " * words}
+            for i in range(lines)]  # fmt: skip
+    return "\n".join(json.dumps(m) for m in said).encode()
+
+
+def engine(app) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app), base_url="http://engine", timeout=60
+    )
+
+
+@pytest.mark.anyio
+async def test_everyone_else_is_answered_while_a_large_chat_comes_in(tmp_path):
+    app = service(tmp_path)
+    async with engine(app) as client:
+        await client.get("/stories", auth=As("bob"))
+        coming = asyncio.create_task(
+            client.post("/import/chat", content=a_chat(8000, 250), auth=As("alice"))  # 10 MB
+        )
+        waits = []
+        while not coming.done():
+            asked = time.perf_counter()
+            assert (await client.get("/stories", auth=As("bob"))).status_code == 200
+            waits.append(time.perf_counter() - asked)
+            await asyncio.sleep(0.01)
+        assert (await coming).json()["lines"] == 8000
+        assert len(waits) > 3 and max(waits) < 2  # on the event loop, one of them took 7 to 10 s
+    for user in ("alice", "bob"):
+        await app.close(user)
+
+
+@pytest.mark.anyio
+async def test_an_import_is_unseen_until_it_is_whole_and_the_librarys_writes_wait(
+    tmp_path, monkeypatch
+):
+    app = service(tmp_path)
+    written, finish = threading.Event(), threading.Event()
+    real = chats.add
+
+    def held_add(conn, *args, **kw):  # everything is written, and nothing is committed yet
+        made = real(conn, *args, **kw)
+        written.set()
+        assert finish.wait(30)
+        return made
+
+    monkeypatch.setattr(chats, "add", held_add)
+    async with engine(app) as client:
+        coming = asyncio.create_task(
+            client.post("/import/chat", content=a_chat(3), auth=As("alice"))
+        )
+        try:
+            while not written.is_set():
+                await asyncio.sleep(0.01)
+            person = {"kind": "character", "name": "Wren"}
+            mine = asyncio.create_task(client.post("/library", json=person, auth=As("alice")))
+            # bob reads and writes as ever; alice reads, and sees no half of a story
+            assert (await client.post("/library", json=person, auth=As("bob"))).status_code == 201
+            assert (await client.get("/stories", auth=As("alice"))).json() == []
+            assert (await client.get("/library", auth=As("alice"))).json() == []
+            assert not mine.done() and not coming.done()
+        finally:
+            finish.set()
+        assert (await coming).status_code == 201 and (await mine).status_code == 201
+        assert len((await client.get("/stories", auth=As("alice"))).json()) == 1
+        names = [i["name"] for i in (await client.get("/library", auth=As("alice"))).json()]
+        assert names == ["Mira", "Wren", "You"]
+    for user in ("alice", "bob"):
+        await app.close(user)
+
+
+@pytest.mark.anyio
+async def test_a_chat_that_fails_half_way_leaves_nothing_and_the_library_still_writes(
+    tmp_path, monkeypatch
+):
+    app = service(tmp_path)
+    real = chats._takes
+
+    def breaks(m):
+        if m["mes"].startswith("2 "):
+            raise RuntimeError("half way")
+        return real(m)
+
+    monkeypatch.setattr(chats, "_takes", breaks)
+    async with engine(app) as client:
+        with pytest.raises(RuntimeError, match="half way"):
+            await client.post("/import/chat", content=a_chat(3), auth=As())
+        assert (await client.get("/stories", auth=As())).json() == []
+        assert (await client.get("/library", auth=As())).json() == []
+        person = {"kind": "character", "name": "Wren"}
+        assert (await client.post("/library", json=person, auth=As())).status_code == 201
+    await app.close("alice")

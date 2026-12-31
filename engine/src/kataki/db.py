@@ -1,6 +1,8 @@
 """SQLite connection and schema migration."""
 
+import contextlib
 import sqlite3
+from collections.abc import Iterator
 from importlib.resources import files
 from pathlib import Path
 
@@ -272,6 +274,40 @@ def connect(path: str | Path) -> sqlite3.Connection:
         conn.close()  # a library that cannot be opened is not a file left open
         raise
     return conn
+
+
+def file_of(conn: sqlite3.Connection) -> str:
+    """The library file this connection has open."""
+    return next(row[2] for row in conn.execute("PRAGMA database_list") if row[1] == "main")
+
+
+class _Whole(sqlite3.Connection):
+    """`with conn` inside it neither commits nor rolls back: only `whole` does, at the end."""
+
+    def __exit__(self, *_exc) -> bool:
+        return False
+
+
+@contextlib.contextmanager
+def beside(path: str, factory=sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """A second connection to a library that is already open, for work in another thread. The
+    library's own connection stays with the event loop: a statement running on it elsewhere
+    would hold up the loop, and a commit there would commit half of this work."""
+    conn = sqlite3.connect(path, timeout=60, isolation_level="IMMEDIATE", factory=factory)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        yield conn
+    finally:
+        conn.close()  # what was not committed is rolled back
+
+
+@contextlib.contextmanager
+def whole(path: str) -> Iterator[sqlite3.Connection]:
+    """`beside`, with everything done on it in one transaction: all of it arrives, or none."""
+    with beside(path, _Whole) as conn:
+        yield conn
+        conn.commit()
 
 
 def _path_cte(story_id: int, leaf_id: int | None) -> tuple[str, list[int]]:
