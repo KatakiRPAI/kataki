@@ -219,7 +219,8 @@ Written 2026-09-29, checked with actionlint and zizmor; first real run on the fi
 - [x] `smoke`: `pnpm smoke` on Windows (Electron end to end).
 - [x] Runs on `pull_request`, `push` to `main`, and `merge_group`. Top-level
       `permissions: {}`, actions pinned by SHA, `concurrency` cancels superseded PR runs.
-- [ ] Installer as a PR artifact: waits for packaging (Phase 4).
+- [x] Installer as a PR artifact, when packaging, the shell or the engine's packages change
+      (`installer.yml`, 2026-12-31).
 
 Done when a PR that breaks a test cannot merge.
 
@@ -244,8 +245,12 @@ Done when Scorecard publishes and the Security tab shows CodeQL results.
       down to the older number, and the next upgrade re-runs a migration on a library that
       already has it. One test each. The minds spec's foundation owns this task
       (`docs/specs/2026-09-29-minds.md`, "Library safety").
-- [ ] Packaging (M5 overlaps; share its spec): electron-builder bundles the engine; version
-      comes from the tag; `generateUpdatesFilesForAllChannels: true`.
+- [x] Packaging (2026-12-31): `pnpm -C app pack:win` makes `Kataki-Setup-<version>.exe` with
+      electron-builder; the engine goes in with its own Python (`app/pack/engine.mjs`). Installed
+      for one person, no administrator; the library is in `%APPDATA%\Kataki\library` and stays
+      when Kataki is removed. `installer.yml` installs, starts and removes it on a clean machine
+      and keeps the file a week. Unsigned.
+- [ ] The version from the tag; `generateUpdatesFilesForAllChannels: true`.
 - [ ] release-please: one version for engine + app (`release-please-config.json`, manifest).
 - [ ] `release.yml`: on merge to `main`, build and publish `-alpha.N`; on the release-please
       tag, publish stable with `stagingPercentage: 20`; `promote.yml` (manual) re-tags a

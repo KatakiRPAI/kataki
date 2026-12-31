@@ -11,6 +11,7 @@
     "smoke": "tsc -p electron && electron . --smoke",
     "build": "node checks/copy.mjs && tsc -p electron && vite build",
     "typecheck": "tsc --noEmit && tsc -p electron --noEmit",
+    "pack:win": "node pack/engine.mjs && pnpm run build && electron-builder --win --x64",
     "check:release": "node checks/copy.mjs --release",
     "build:web": "node checks/copy.mjs && vite build --base /app/ --outDir dist-web"
   },
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
     "electron": "44.4.1",
+    "electron-builder": "26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.1"
   }

@@ -1,0 +1,56 @@
+# The Windows installer, built, installed, started and removed on a clean machine
+# (docs/specs/2026-09-29-repo-infrastructure.md, Phase 4). Nothing is released: the file is kept
+# with the run for a week. Unsigned until the owner has a certificate.
+name: installer
+
+on:
+  pull_request:
+    paths: ['app/pack/**', 'app/electron/**', 'app/electron-builder.yml', 'app/package.json', 'engine/pyproject.toml', 'engine/uv.lock', '.github/workflows/installer.yml']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm -C app install --frozen-lockfile
+      - run: pnpm -C app pack:win
+      - name: Install it, start it, remove it, and find the library still there
+        shell: pwsh
+        run: |
+          $setup = Get-Item app/release/Kataki-Setup-*.exe
+          Start-Process $setup /S -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs' 'Kataki'
+          if (-not (Test-Path "$dir/Kataki.exe")) { Get-ChildItem "$env:LOCALAPPDATA/Programs"; throw 'it was not installed' }
+          & "$dir/Kataki.exe" --smoke | Tee-Object -Variable said
+          if (-not ($said -match 'SMOKE PASS')) { throw 'it did not start' }
+          $library = Join-Path $env:APPDATA 'Kataki' 'library' 'library.db'
+          if (-not (Test-Path $library)) { throw "no library at $library" }
+          Start-Process (Get-Item "$dir/Uninstall*.exe") /S -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir/Kataki.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir/Kataki.exe") { throw 'it was not removed' }
+          if (-not (Test-Path $library)) { throw 'removing Kataki removed the library' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: installer
+          path: app/release/Kataki-Setup-*.exe
+          retention-days: 7
