@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { K } from '../ds'
 import { auth, passkeySignIn, passkeysWork, type AuthError } from './session'
 import { t, type Key } from '../strings'
+import { LegalLinks, type Legal } from './Terms'
 
 const home = import.meta.env.BASE_URL // where a mailed link comes back to: the app
 
@@ -44,7 +45,8 @@ export default function SignIn() {
   // S3: a link that is used up or too old; anything else that went wrong on the way back says its code
   const [error, setError] = useState(!came || came === 'signup_disabled' ? '' : /token|attempt/i.test(came) ? t('si.e.link') : t('si.e.back', { code: came }))
   const [social, setSocial] = useState<string[]>([])
-  useEffect(() => { fetch('/api/providers').then((r) => r.json()).then((p: { social: string[] }) => setSocial(p.social), () => {}) }, [])
+  const [legal, setLegal] = useState<Legal | null>(null)
+  useEffect(() => { fetch('/api/providers').then((r) => r.json()).then((p: { social: string[]; legal?: Legal | null }) => { setSocial(p.social); setLegal(p.legal ?? null) }, () => {}) }, [])
   // Leave for the other service. Creating an account carries "18 or older" with it; signing in never creates one.
   const leave = (provider: string) => {
     if (view === 'up' && !adult) return setError(t('si.e.tick')) // say what is missing, rather than a dead button
@@ -158,6 +160,7 @@ export default function SignIn() {
             )}
           </form>
         )}
+        {legal && <LegalLinks legal={legal} />}
       </main>
     </div>
   )

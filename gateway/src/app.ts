@@ -18,6 +18,7 @@ import { feedback } from './feedback.ts'
 import { allow, balance, bill, grant, spending } from './ledger.ts'
 import type { Prices } from './money.ts'
 import { signed, USER } from './sign.ts'
+import { accept, accepted, type Terms } from './terms.ts'
 import { AMOUNTS, cancel, checkoutOf, settle, startTopup, testCheckoutPage, type Payments, type TopupConfig } from './topup.ts'
 
 export type GatewayConfig = {
@@ -33,6 +34,7 @@ export type GatewayConfig = {
   social?: string[] // the services an account can sign in with (auth.ts › Social)
   send: Send // mail (auth.ts)
   support?: string // where feedback is mailed (feedback.ts); absent: the app opens a GitHub issue instead
+  terms?: Terms // what an account accepts before it is used (terms.ts); absent: nothing to accept
   payments?: Payments // how credit is bought (topup.ts); absent: it cannot be, yet
   cloud?: { dir: string; maxBytes: number; limits?: CloudConfig['limits'] } // where snapshots from the desktop are kept (cloud.ts); absent: no cloud save
 }
@@ -59,6 +61,7 @@ async function body(req: IncomingMessage, max = 65_536): Promise<unknown> {
 
 export function createGateway(c: GatewayConfig): RequestListener {
   const authHandler = toNodeHandler(c.auth)
+  const agreed = new Set<string>() // accounts this process has seen accept the terms in force
   const granted = new Set<string>() // accounts whose starting credit was looked at by this process
   const engine = new URL(c.engine)
   const cloud: CloudConfig | null = c.cloud ? { pool: c.pool, origin: c.origin, ...c.cloud } : null
@@ -113,7 +116,7 @@ export function createGateway(c: GatewayConfig): RequestListener {
       }
       if (path === '/') return void res.writeHead(302, { location: '/app/' }).end()
       // what the sign-in screen may offer; nothing secret
-      if (path === '/api/providers') return json(res, 200, { social: c.social ?? [], payments: paying ? { amounts: AMOUNTS, test: paying.payments.processor === 'test' } : null, feedback: !!c.support })
+      if (path === '/api/providers') return json(res, 200, { social: c.social ?? [], feedback: !!c.support, legal: c.terms ?? null, payments: paying ? { amounts: AMOUNTS, test: paying.payments.processor === 'test' } : null })
       // the test processor's own pages (KATAKI_PAYMENTS=test): stand-ins for a real hosted checkout
       const testing = paying?.payments.processor === 'test' && /^\/test-checkout\/([0-9a-f]{24})(\/pay|\/cancel)?$/.exec(path)
       if (paying && testing) {
@@ -178,6 +181,13 @@ export function createGateway(c: GatewayConfig): RequestListener {
       const backupEmailVerified = !!session.user.backupEmailVerified
       const who = { id: user, name: session.user.name, email: session.user.email, backupEmail, backupEmailVerified }
       const deleteAt = session.user.deleteAt ?? null
+      const owed = c.terms && !agreed.has(user) && !(await accepted(c.pool, user, c.terms.version)) ? c.terms : null
+      if (c.terms && !owed) agreed.add(user)
+      if (path === '/api/account/terms' && req.method === 'GET') return json(res, 200, { accept: owed })
+      if (path === '/api/account/terms' && req.method === 'POST') {
+        const said = (await body(req).catch(() => null)) as { version?: unknown } | null
+        return !c.terms || (await accept(c.pool, user, c.terms, said?.version)) ? json(res, 200, { ok: true }) : json(res, 409, { detail: 'The terms have changed since this page was opened. Reload it to read the new ones.' })
+      }
       if (path === '/api/usage') return json(res, 200, await spending(c.pool, user))
       if (path === '/api/me') return json(res, 200, { user: { id: user, name: who.name, email: who.email }, balance: Number(await balance(c.pool, user)), deleteAt, backupEmail, backupEmailVerified })
       if (path === '/api/account/backup-email' && req.method === 'POST') {
@@ -204,6 +214,8 @@ export function createGateway(c: GatewayConfig): RequestListener {
         const detail = { 200: '', 422: 'Write something first, in under 20,000 characters.', 429: 'That is five in an hour. Try again later.', 502: 'The mail service did not take it. Try again in a few minutes.' }[status]
         return json(res, status, status === 200 ? { ok: true } : { detail })
       }
+      // nothing past here before the terms are accepted, except taking your own library with you
+      if (owed && !(path === '/export/library' && req.method === 'GET')) return json(res, 403, { detail: 'Accept the terms to continue.', code: 'TERMS' })
       // adding credit (topup.ts): open a checkout, then come back and see how it went
       if (path === '/api/topup' && req.method === 'POST') {
         if (!paying) return json(res, 503, { detail: 'Credit cannot be bought here yet.', code: 'NO_PROCESSOR' })

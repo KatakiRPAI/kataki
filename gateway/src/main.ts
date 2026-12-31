@@ -11,6 +11,7 @@ import { makeAuth, migrateAuth, socialFrom, type Send } from './auth.ts'
 import { mailer } from './mail.ts'
 import { migrate } from './db.ts'
 import type { Prices } from './money.ts'
+import { termsFrom } from './terms.ts'
 
 function need(name: string): string {
   const v = process.env[name]
@@ -56,6 +57,7 @@ export async function start(send: Send = mailer(process.env)) {
     web: process.env.KATAKI_WEB,
     starter: BigInt(Math.round(Number(process.env.KATAKI_STARTER_CREDIT ?? 0) * 1e6)),
     social: Object.keys(social),
+    terms: termsFrom(process.env),
     // the test processor pays without money: for development and staging, never production
     payments: process.env.KATAKI_PAYMENTS === 'test' ? { processor: 'test' as const } : undefined,
   })

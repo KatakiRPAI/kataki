@@ -12,12 +12,13 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import pg from 'pg'
 import { GRACE_DAYS, sweep, type AccountConfig } from './account.ts'
 import { chargeStorage } from './cloud.ts'
-import { createGateway } from './app.ts'
+import { createGateway, type GatewayConfig } from './app.ts'
 import { makeAuth, migrateAuth, personChecked, socialFrom, usernameOk } from './auth.ts'
 import { migrate } from './db.ts'
 import { feedback } from './feedback.ts'
 import { balance } from './ledger.ts'
 import { sign } from './sign.ts'
+import { termsFrom } from './terms.ts'
 
 const SECRET = 'a signing secret of thirty-two b.'
 const KEY = 'the engine key'
@@ -29,6 +30,7 @@ const seen: { method: string; url: string; headers: IncomingMessage['headers']; 
 let db: PGlite, socket: PGLiteSocketServer, pool: pg.Pool, engine: Server, gateway: Server, provider: Server, origin: string, leaving: AccountConfig
 let forgetStatus = 200 // what the stand-in engine answers when asked to forget a library
 let cloudDir = ''
+let withTerms: (version?: string) => void
 
 const listen = (server: Server) => new Promise<number>((done) => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
 
@@ -85,7 +87,9 @@ before(async () => {
   await migrateAuth(auth)
   await migrate(pool)
   await migrate(pool) // again: nothing to do, nothing breaks
-  handler = createGateway({ auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, key: KEY, prices: PRICES, web, starter: 1_000_000n, social: Object.keys(social), send, support: 'support@kataki.test', cloud, payments: { processor: 'test' } })
+  const config: GatewayConfig = { auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, key: KEY, prices: PRICES, web, starter: 1_000_000n, social: Object.keys(social), send, support: 'support@kataki.test', cloud, payments: { processor: 'test' } }
+  handler = createGateway(config)
+  withTerms = (version) => { handler = createGateway(version ? { ...config, terms: { version, terms: 'https://kataki.test/terms', privacy: 'https://kataki.test/privacy' } } : config) }
   leaving = { auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, send, cloud }
 })
 
@@ -707,6 +711,39 @@ test('feedback: mailed to the support address as written, five an hour each, and
 test('feedback the mail service refused says so, and does not count', async () => {
   for (let i = 0; i < 7; i++) assert.equal(await feedback(async () => false, 's@kataki.test', 'someone', { kind: 'bug', report: 'x' }, 1000 + i), 502)
   assert.equal(await feedback(async () => true, 's@kataki.test', 'someone', { kind: 'bug', report: 'x' }, 2000), 200)
+})
+
+test('terms: asked before anything opens, kept with the time, and asked again when they change', async () => {
+  const { cookie, id } = await account('terms@example.com')
+  const agree = (version: string) => post('/api/account/terms', { version }, { cookie })
+  try {
+    withTerms('1')
+    assert.equal((await (await call('/api/providers')).json()).legal.version, '1')
+    assert.equal((await (await call('/api/account/terms', { cookie })).json()).accept.version, '1')
+    assert.equal((await (await call('/stories', { cookie })).json()).code, 'TERMS')
+    assert.equal((await post('/api/topup', { dollars: 10 }, { cookie })).status, 403)
+    assert.equal((await call('/export/library', { cookie })).status, 200) // your own library is always yours to take
+    assert.equal((await call('/api/account/export', { cookie })).status, 200)
+    assert.equal((await agree('0')).status, 409) // not the version in force
+    assert.equal((await call('/stories', { cookie })).status, 403)
+    assert.equal((await agree('1')).status, 200)
+    assert.equal((await call('/stories', { cookie })).status, 200)
+    withTerms('2')
+    assert.equal((await call('/stories', { cookie })).status, 403)
+    assert.equal((await agree('2')).status, 200)
+    const kept = (await (await call('/api/account/export', { cookie })).json()).termsAccepted as { version: string; at: string }[]
+    assert.deepEqual(kept.map((k) => k.version), ['1', '2'])
+    assert.ok(kept.every((k) => Date.now() - Date.parse(k.at) < 60_000))
+  } finally {
+    withTerms()
+  }
+  assert.equal((await call('/stories', { cookie })).status, 200) // no terms set: nothing to accept
+  assert.equal((await pool.query('SELECT 1 FROM terms_accepted WHERE user_id = $1', [id])).rowCount, 2)
+})
+
+test('terms with a version need their pages', () => {
+  assert.equal(termsFrom({}), undefined)
+  assert.throws(() => termsFrom({ KATAKI_TERMS_VERSION: '1', KATAKI_TERMS_URL: 'https://kataki.test/terms' }), /KATAKI_PRIVACY_URL/)
 })
 
 test('the web build is served, and nothing outside it', async () => {

@@ -163,6 +163,10 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
       thinking › "How deep their minds go" (Light, Standard, Deep = `mind.level` lite, standard,
       premium, which no screen set before), with about what 100 replies cost at each when prices
       are known (`GET /mind-levels`, `usage.per_turn` sized as a new story). Both products.
+- [x] Terms are accepted before the site is used (2026-12-31): `KATAKI_TERMS_VERSION` and the
+      addresses of the pages. Every account is asked once, however it was made, and again when the
+      version changes; the version and time are kept (`terms_accepted`). Until then only taking the
+      library and deleting the account work. The texts are the owner's and are not written yet.
 - [x] SERVICE_BUSY (design brief 3, New errors; 2026-10-03): online, a reply the service could
       not get from its model (unreachable, rate limited, key or model trouble) says "Kataki is busy
       right now" (nothing charged, line kept) and retries by itself every 10 s, instead of the
