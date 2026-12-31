@@ -138,7 +138,10 @@ export function makeAuth({ pool, origin, secret, send, pwned = true, social = {}
       changeEmail: {
         enabled: true,
         sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
-          notify(send, user, 'Approve changing your Kataki email', `Your Kataki account was asked to change its email to ${newEmail}.\n\nIf that was you, open this link to approve it:\n\n${url}\n\nIf it was not you, do not open it, and change your password at ${origin}/app/.`)
+// the link acts, so it goes to the account's own address only; the backup email just hears
+          void send(user.email, 'Approve changing your Kataki email', `Your Kataki account was asked to change its email to ${newEmail}.\n\nIf that was you, open this link to approve it:\n\n${url}\n\nIf it was not you, do not open it, and change your password at ${origin}/app/.`)
+          const { backupEmail, backupEmailVerified } = user as Owner
+          if (backupEmail && backupEmailVerified) void send(backupEmail, 'A change of your Kataki email was asked for', `Your Kataki account was asked to change its email to ${newEmail}. It changes only if the link sent to the account's current email is opened.\n\nIf this was not you, change your password at ${origin}/app/.\n\n(You get this because this address is the backup email of a Kataki account.)`)
         },
       },
     },

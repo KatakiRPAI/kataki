@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { api, download } from '../../api'
 import { K } from '../../ds'
+import { forget } from '../../online/kept'
 import { signOut } from '../../online/session'
 import { Overlay } from '../../overlay'
 import { t } from '../../strings'
@@ -33,6 +34,7 @@ function Delete({ onClose }: { onClose: () => void }) {
     setBusy(true)
     try {
       await api('/api/account/delete', 'POST', {})
+      forget()
       location.reload() // signed out everywhere, this browser too
     } catch (e) {
       if ((e as { detail?: { code?: string } }).detail?.code === 'FRESH') setStale(true)
