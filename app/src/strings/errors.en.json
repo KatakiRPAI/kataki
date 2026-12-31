@@ -585,7 +585,7 @@
   "group": "In a story",
   "surface": "line",
   "title": "Your last line isn’t saved yet",
-  "body": "Kataki couldn’t write it to the library. It stays here and saves as soon as it can.",
+  "body": "It was not written to the library. The text is kept here: try again when Kataki is running, or copy it.",
   "actions": [
    "Try again",
    "Copy the line"

@@ -125,7 +125,7 @@ function Doors() {
           <K.Button variant="ghost" onClick={() => navigate('/welcome/who')}>{t('fr.skip')}</K.Button>
         </div>
       </div>
-      {importing && <ImportCards names={items.map((i) => i.name)} onClose={() => setImporting(false)} onDone={reload} byName={(n) => items.find((i) => i.name.toLowerCase() === n.toLowerCase())} />}
+      {importing && <ImportCards items={items} onClose={() => setImporting(false)} onDone={reload} />}
     </Frame>
   )
 }

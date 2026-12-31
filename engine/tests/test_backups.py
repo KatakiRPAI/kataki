@@ -1,3 +1,4 @@
+import shutil
 import sqlite3
 
 from fastapi.testclient import TestClient
@@ -26,6 +27,64 @@ def test_a_backup_is_made_listed_and_restored_at_the_next_start(tmp_path, backen
     names = [r[0] for r in sqlite3.connect(path).execute("SELECT name FROM lib_items")]
     assert names == ["Mira"]  # back to the backup
     assert any("before-restore" in b["name"] for b in backups.listing(path))  # and undoable
+
+
+def _names(path):
+    conn = sqlite3.connect(path)
+    try:
+        return [r[0] for r in conn.execute("SELECT name FROM lib_items ORDER BY id")]
+    finally:
+        conn.close()
+
+
+def _add(conn, name):
+    with conn:
+        conn.execute("INSERT INTO lib_items (kind, name) VALUES ('character', ?)", (name,))
+
+
+def test_a_restore_after_a_crash_keeps_the_newest_work(tmp_path):
+    """The last changes may still be only in `library.db-wal`; the safety copy has them too."""
+    live = tmp_path / "live.db"
+    conn = db.connect(live)
+    _add(conn, "Mira")
+    path = tmp_path / "home" / "library.db"
+    path.parent.mkdir()
+    made = backups.make(conn, path)
+    _add(conn, "Tobin")
+    for end in ("", "-wal"):  # the files as a killed engine leaves them
+        shutil.copy2(f"{live}{end}", f"{path}{end}")
+    conn.close()
+    backups.request_restore(path, made["name"])
+    assert backups.apply_pending(path)
+    assert _names(path) == ["Mira"]
+    kept = next(b["name"] for b in backups.listing(path) if "before-restore" in b["name"])
+    assert _names(backups.folder(path) / kept) == ["Mira", "Tobin"]
+    assert not (path.parent / backups.PENDING).exists()
+
+
+def test_a_damaged_backup_never_replaces_the_library(tmp_path):
+    path = tmp_path / "library.db"
+    conn = db.connect(path)
+    _add(conn, "Mira")
+    conn.close()
+    backups.folder(path).mkdir()
+    (backups.folder(path) / "library-20260101-000000.db").write_bytes(b"not a library" * 999)
+    backups.request_restore(path, "library-20260101-000000.db")
+    assert backups.apply_pending(path) is False
+    assert _names(path) == ["Mira"]
+    assert not (path.parent / backups.PENDING).exists()  # and it is not tried again
+
+
+def test_a_damaged_library_can_still_be_replaced(tmp_path):
+    path = tmp_path / "library.db"
+    conn = db.connect(path)
+    _add(conn, "Mira")
+    made = backups.make(conn, path)
+    conn.close()
+    path.write_bytes(b"not a library" * 999)
+    backups.request_restore(path, made["name"])
+    assert backups.apply_pending(path)
+    assert _names(path) == ["Mira"]
 
 
 def test_old_backups_go_past_the_number_kept(tmp_path):
