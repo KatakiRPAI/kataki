@@ -156,6 +156,9 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
 - [x] T5 · A story's own cost (design brief 3 T5, "open a story → its cost"; 2026-10-03): Backstage's
       Engine panel shows "This story so far" with its model calls and cost (`/stories/{id}/spend`),
       when it has cost anything; the desktop too, when prices are set.
+- [x] Nothing is offered that is not there (2026-12-31): with no payment processor the balance
+      says credit is not on sale yet; the desktop download shows once the web build has
+      `VITE_DESKTOP_URL`; About no longer says "local-first" or offers updates online.
 - [x] K · The mind level and its cost (design brief 3 K, 2026-10-03): Settings › Memory and
       thinking › "How deep their minds go" (Light, Standard, Deep = `mind.level` lite, standard,
       premium, which no screen set before), with about what 100 replies cost at each when prices

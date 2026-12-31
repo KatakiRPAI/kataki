@@ -11,7 +11,7 @@ const usd = (n: number) => new Intl.NumberFormat(undefined, { style: 'currency',
 
 /** "Add credit", when there is a way to pay; and the word on a checkout just come back from. */
 export default function Credit({ onChange }: { onChange: () => void }) {
-  const [offer] = useLoad(() => fetch('/api/providers').then((r) => r.json()).then((p: { payments: { amounts: number[] } | null }) => p.payments, () => null), [])
+  const [offer] = useLoad(() => fetch('/api/providers').then((r) => r.json()).then((p: { payments: { amounts: number[] } | null }) => p.payments), [])
   const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('add')) // T4: sent here by "Add credit"
   useEffect(() => { // T3: back from the processor's page
     const said = new URLSearchParams(location.search)
@@ -24,7 +24,8 @@ export default function Credit({ onChange }: { onChange: () => void }) {
       onChange()
     }, () => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!offer) return null
+  if (offer === undefined) return null // not known yet, or the gateway did not answer
+  if (!offer) return <span className="t-meta">{t('cr.notYet')}</span>
   return (
     <>
       <K.Button size="sm" icon="plus" onClick={() => setOpen(true)}>{t('cr.add')}</K.Button>
