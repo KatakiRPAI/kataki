@@ -24,6 +24,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+    env:
+      UV_PYTHON: '3.12' # what we develop on; the runner's own Python moves without us
     defaults:
       run:
         working-directory: engine
