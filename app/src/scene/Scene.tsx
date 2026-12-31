@@ -30,6 +30,9 @@ const COLOURS = ['mike', 'theo', '4', '5', '6']
 const ADVANCED = 'kataki.composer.advanced'
 const kept = () => { try { return localStorage.getItem(ADVANCED) === '1' } catch { return false } }
 
+/** A line on its way to the library, and how to hand it back if it could not be written there. */
+type Sent = { text: string; giveBack?: () => void }
+
 export default function Scene() {
   const id = Number(useParams().id)
   const [params] = useSearchParams()
@@ -60,10 +63,12 @@ export default function Scene() {
   const [live, setLive] = useState<Live | null>(null)
   const [said, setSaid] = useState<{ text: string; mode?: 'whisper' | 'narrate' } | null>(null)
   const [failed, setFailed] = useState('')
+  const [unsaved, setUnsaved] = useState(false) // the failed line never reached the library: it is back where it was typed
   // an unsent line outlives a reload (an ended session signs in again and comes back here, S5)
   const draftKey = `kataki:draft:${id}`
   const [draft, setDraftNow] = useState(() => { try { return sessionStorage.getItem(draftKey) ?? '' } catch { return '' } })
-  const setDraft = (v: string) => { setDraftNow(v); try { if (v) sessionStorage.setItem(draftKey, v); else sessionStorage.removeItem(draftKey) } catch { /* private window: kept in memory only */ } }
+  const typing = useRef(draft)
+  const setDraft = (v: string) => { typing.current = v; setDraftNow(v); try { if (v) sessionStorage.setItem(draftKey, v); else sessionStorage.removeItem(draftKey) } catch { /* private window: kept in memory only */ } }
   const home = pref<Mode>('story.composerMode', 'Auto') // a mode picked in the menu is for one line, then this again
   const [mode, setMode] = useState<Mode>(home)
   const [advanced, setAdvancedState] = useState(kept)
@@ -85,7 +90,7 @@ export default function Scene() {
   const [tick, setTick] = useState(0)
   const [here, setHere] = useState(false) // below 1024 the widgets fold into a Here sheet (R4)
   const controller = useRef<AbortController | null>(null)
-  const retryBody = useRef<{ path: string; body: object } | null>(null)
+  const retryBody = useRef<{ path: string; body: object; sent?: Sent } | null>(null)
   const chat = useRef<HTMLDivElement>(null)
   const follow = useRef(!params.get('line'))
   const [below, setBelow] = useState(false)
@@ -128,9 +133,18 @@ export default function Scene() {
     if (found) document.getElementById(`line-${found}`)?.scrollIntoView({ block: 'center' })
   }, [found])
 
-  const generate = async (path: string, body: object, extra: Partial<Live> = {}) => {
-    retryBody.current = { path, body }
+  /** Whether a line that got no answer is in the library all the same (the connection can break
+   *  after it was written): it is there now, and it wasn't before. */
+  const landed = async (text: string, before: number) => {
+    const now = await api<Message[]>(`/stories/${id}/messages`).catch(() => [])
+    return now.some((m) => m.id > before && m.text.trim() === text)
+  }
+  const generate = async (path: string, body: object, extra: Partial<Live> = {}, sent?: Sent) => {
+    retryBody.current = { path, body, sent }
     setFailed('')
+    setUnsaved(false)
+    let written = !sent // the engine writes your line before it says anything about the reply
+    const before = Math.max(0, ...(data?.messages ?? []).map((m) => m.id))
     const ctl = new AbortController()
     controller.current = ctl
     follow.current = true
@@ -158,6 +172,7 @@ export default function Scene() {
       SPEEDS[prefs?.reply_speed ?? 'normal'] ?? SPEEDS.normal)
     try {
       await stream(path, body, (kind, value) => {
+        if (kind !== 'error') written = true
         if (kind === 'meta') {
           const meta = value as TurnMeta
           setLive((l) => l && { ...l, speaker: meta.speaker?.name ?? t('scene.narrator'), speakerId: meta.speaker?.id ?? null })
@@ -179,6 +194,7 @@ export default function Scene() {
       typed.flush()
       if (controller.current === ctl) controller.current = null
       if (ctl.signal.aborted) await new Promise((r) => setTimeout(r, 400)) // the engine saves a stopped reply a moment later
+      if (sent && !written && !(await landed(sent.text, before))) { setUnsaved(true); sent.giveBack?.() }
       if (planned) playNow(planned) // an engine that hands nothing over early
       await reload()
       setLive(null)
@@ -243,7 +259,14 @@ export default function Scene() {
       return reload()
     }
     if (how.text) setSaid({ text: how.text, mode: how.mode === 'Narrate' || !persona ? 'narrate' : how.mode === 'Whisper' ? 'whisper' : undefined })
-    await generate(`/stories/${id}/turn`, { text: how.text || null, speaker, audience, skip: extra.skip ?? null, narrate: how.mode === 'Narrate' })
+    await generate(`/stories/${id}/turn`, { text: how.text || null, speaker, audience, skip: extra.skip ?? null, narrate: how.mode === 'Narrate' }, {}, how.text ? {
+      text: how.text,
+      giveBack: () => {
+        if (was) return setQueue((q) => [was, ...q])
+        setDraft([line, typing.current.trim()].filter(Boolean).join('\n\n')) // before what was typed since
+        setMode(mode)
+      },
+    } : undefined)
   }
   // Lines sent while a reply was writing go out in order, one turn each, once the reply has
   // finished (and played out, in a Texting story). They wait while one of them is being edited,
@@ -257,13 +280,19 @@ export default function Scene() {
   }, [live, play, failed, draining, queueEditing, queue]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!failed || live || !['REPLY_UNREACHABLE', 'API_UNREACHABLE', 'API_RATE_LIMITED'].includes(classify(failed))) return
+    if (!failed || unsaved || live || !['REPLY_UNREACHABLE', 'API_UNREACHABLE', 'API_RATE_LIMITED'].includes(classify(failed))) return
     const again = setTimeout(() => retry(), 10_000)
     return () => clearTimeout(again)
-  }, [failed, live]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [failed, live, unsaved]) // eslint-disable-line react-hooks/exhaustive-deps
   const retry = () => {
     const was = retryBody.current
     if (!was) return
+    if (unsaved && was.sent?.giveBack) { // send it again from where it went back to: the waiting lines, or the message box
+      if (queue.length) return setFailed('')
+      return draft.trim() ? send(draft) : setFailed('')
+    }
+    if (unsaved) return generate(was.path, was.body, {}, was.sent)
+    if (was.path.endsWith('/rewrite')) return generate(`/stories/${id}/turn`, { text: null, speaker: null }) // the new words are written
     if (was.path.endsWith('/turn')) return generate(was.path, { text: null, speaker: (was.body as { speaker?: unknown }).speaker ?? null })
     return generate(was.path, was.body)
   }
@@ -305,7 +334,7 @@ export default function Scene() {
     swipe: (m, step) => api(`/stories/${id}/swipe`, 'POST', { message_id: m.id, step }).then(reload),
     retake: (m) => generate(`/stories/${id}/regenerate`, {}, { replacing: m.id }),
     save: (m, text) => api(`/messages/${m.id}`, 'PATCH', { text }).then(reload),
-    rewrite: (m, text) => { setSaid(m.role === 'user' ? { text, mode: kind(m) === 'narrate' ? 'narrate' : undefined } : null); generate(`/messages/${m.id}/rewrite`, { text }, { rewriting: m.id }) },
+    rewrite: (m, text) => { setSaid(m.role === 'user' ? { text, mode: kind(m) === 'narrate' ? 'narrate' : undefined } : null); generate(`/messages/${m.id}/rewrite`, { text }, { rewriting: m.id }, { text: text.trim() }) },
     hide: (m, hidden) => {
       api(`/messages/${m.id}`, 'PATCH', { hidden }).then(reload)
       if (hidden) toast(t('toast.hidden'), { icon: 'eyeoff', action: t('toast.undo'), onAction: () => api(`/messages/${m.id}`, 'PATCH', { hidden: false }).then(reload) }, 6000)
@@ -421,7 +450,8 @@ export default function Scene() {
   const place = story.place ? item(story.place) : undefined
   const art = scenery(place)
   const artSrc = art.src ?? (art.place ? K.ART[art.place]?.src ?? undefined : undefined)
-  const failedCode = onService ? online(classify(failed, true)) : classify(failed, !!providerName && !/^(localhost|127\.|\[::1\])/.test(providerUrl))
+  const reason = onService ? online(classify(failed, true)) : classify(failed, !!providerName && !/^(localhost|127\.|\[::1\])/.test(providerUrl))
+  const failedCode = unsaved && ['REPLY_UNREACHABLE', 'API_UNREACHABLE', 'SERVICE_BUSY', 'UNKNOWN'].includes(reason) ? 'LINE_SAVE_FAILED' : reason
   const offline = ['REPLY_UNREACHABLE', 'API_UNREACHABLE', 'MODEL_GONE', 'REPLY_TIMEOUT', 'SERVICE_BUSY'].includes(failedCode)
   const first = !messages.some((m) => m.role === 'user') && !said
   const who = persona ?? 'you'
@@ -553,6 +583,7 @@ export default function Scene() {
                 const e = err(failedCode, { name: lead?.name ?? t('scene.narrator'), server: providerName, time: twelve(story.clock), seconds: 60 })
                 const does = (a: string) =>
                   /^Try/.test(a) ? retry
+                  : /Copy the line/.test(a) ? () => { navigator.clipboard.writeText(retryBody.current?.sent?.text ?? draft).then(() => toast(t('toast.lineCopied'), {}, 3000), () => {}) }
                   : /Edit my line/.test(a) && messages.at(-1)?.role === 'user' ? () => { setFailed(''); setEditing(messages.at(-1)!.id) }
                   : /New take/.test(a) ? () => { const r = messages.findLast((m) => m.role === 'assistant'); if (r) act.retake(r) }
                   : /Continue it/.test(a) ? () => send('')
