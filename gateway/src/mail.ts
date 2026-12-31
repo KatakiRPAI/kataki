@@ -20,8 +20,10 @@ export function mailer(env: Record<string, string | undefined>, post: typeof fet
         signal: AbortSignal.timeout(10_000),
       })
       if (!r.ok) console.error(`gateway: a mail was not sent (${r.status})`)
+      return r.ok
     } catch (e) {
       console.error('gateway: a mail was not sent:', e instanceof Error ? e.name : e)
+      return false
     }
   }
 }

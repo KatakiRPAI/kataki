@@ -155,6 +155,9 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
       not get from its model (unreachable, rate limited, key or model trouble) says "Kataki is busy
       right now" (nothing charged, line kept) and retries by itself every 10 s, instead of the
       desktop's server and key words; the Scene no longer asks for `/providers` online.
+- [x] Feedback reaches someone (2026-12-31): with `KATAKI_SUPPORT_EMAIL` set, "Tell us something"
+      mails what was written to it (`POST /api/feedback`, signed in, five an hour). Without it,
+      and on the desktop, it opens a filled-in GitHub issue that the person posts themselves.
 
 G1–G6 are A1–A6 of the profiles spec.
 

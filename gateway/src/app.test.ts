@@ -15,6 +15,7 @@ import { chargeStorage } from './cloud.ts'
 import { createGateway } from './app.ts'
 import { makeAuth, migrateAuth, personChecked, socialFrom, usernameOk } from './auth.ts'
 import { migrate } from './db.ts'
+import { feedback } from './feedback.ts'
 import { balance } from './ledger.ts'
 import { sign } from './sign.ts'
 
@@ -84,7 +85,7 @@ before(async () => {
   await migrateAuth(auth)
   await migrate(pool)
   await migrate(pool) // again: nothing to do, nothing breaks
-  handler = createGateway({ auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, key: KEY, prices: PRICES, web, starter: 1_000_000n, social: Object.keys(social), send, cloud, payments: { processor: 'test' } })
+  handler = createGateway({ auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, key: KEY, prices: PRICES, web, starter: 1_000_000n, social: Object.keys(social), send, support: 'support@kataki.test', cloud, payments: { processor: 'test' } })
   leaving = { auth, pool, origin, engine: `http://127.0.0.1:${enginePort}`, secret: SECRET, send, cloud }
 })
 
@@ -688,6 +689,24 @@ test('adding credit: a checkout for a set amount, paid once at the processor, an
   await call(`/test-checkout/${dropped.id}/pay`, { method: 'POST' }) // too late: it was cancelled
   assert.equal(((await (await call(`/api/topup/${dropped.id}`, { cookie })).json()) as { status: string }).status, 'cancelled')
   assert.equal(await balance(pool, id), before + 10_000_000n)
+})
+
+test('feedback: mailed to the support address as written, five an hour each, and only when it is a report', async () => {
+  assert.equal((await (await fetch(`${origin}/api/providers`)).json()).feedback, true)
+  assert.equal((await post('/api/feedback', { kind: 'bug', report: 'x' })).status, 401) // signed in only
+  const { cookie } = await account('feedback@example.com')
+  const say = (body: unknown) => post('/api/feedback', body, { headers: { cookie } })
+  for (const bad of [{}, { kind: 'bug', report: '  ' }, { kind: 'constructor', report: 'x' }, { kind: 'bug', report: 'x'.repeat(20_001) }]) assert.equal((await say(bad)).status, 422)
+  mails.length = 0
+  for (let i = 0; i < 5; i++) assert.equal((await say({ kind: 'bug', report: `Broken ${i}` })).status, 200)
+  assert.deepEqual(mails[0], { to: 'support@kataki.test', text: 'Broken 0' })
+  assert.equal((await say({ kind: 'bug', report: 'One more' })).status, 429)
+  assert.equal(mails.length, 5)
+})
+
+test('feedback the mail service refused says so, and does not count', async () => {
+  for (let i = 0; i < 7; i++) assert.equal(await feedback(async () => false, 's@kataki.test', 'someone', { kind: 'bug', report: 'x' }, 1000 + i), 502)
+  assert.equal(await feedback(async () => true, 's@kataki.test', 'someone', { kind: 'bug', report: 'x' }, 2000), 200)
 })
 
 test('the web build is served, and nothing outside it', async () => {

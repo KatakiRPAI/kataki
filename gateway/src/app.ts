@@ -14,6 +14,7 @@ import type { Pool } from 'pg'
 import { askToDelete, exportOf, FORGET, keep, removeBackupEmail, setBackupEmail, verifyBackupEmail } from './account.ts'
 import type { Auth, Send } from './auth.ts'
 import { approveLink, deviceOf, devices, download, KEPT, LIMITS, linkName, newest, over, pollLink, startLink, unlink, upload, type CloudConfig } from './cloud.ts'
+import { feedback } from './feedback.ts'
 import { allow, balance, bill, grant, spending } from './ledger.ts'
 import type { Prices } from './money.ts'
 import { signed, USER } from './sign.ts'
@@ -31,6 +32,7 @@ export type GatewayConfig = {
   starter?: bigint // micro-dollars given once to a new account
   social?: string[] // the services an account can sign in with (auth.ts › Social)
   send: Send // mail (auth.ts)
+  support?: string // where feedback is mailed (feedback.ts); absent: the app opens a GitHub issue instead
   payments?: Payments // how credit is bought (topup.ts); absent: it cannot be, yet
   cloud?: { dir: string; maxBytes: number; limits?: CloudConfig['limits'] } // where snapshots from the desktop are kept (cloud.ts); absent: no cloud save
 }
@@ -111,7 +113,7 @@ export function createGateway(c: GatewayConfig): RequestListener {
       }
       if (path === '/') return void res.writeHead(302, { location: '/app/' }).end()
       // what the sign-in screen may offer; nothing secret
-      if (path === '/api/providers') return json(res, 200, { social: c.social ?? [], payments: paying ? { amounts: AMOUNTS, test: paying.payments.processor === 'test' } : null })
+      if (path === '/api/providers') return json(res, 200, { social: c.social ?? [], payments: paying ? { amounts: AMOUNTS, test: paying.payments.processor === 'test' } : null, feedback: !!c.support })
       // the test processor's own pages (KATAKI_PAYMENTS=test): stand-ins for a real hosted checkout
       const testing = paying?.payments.processor === 'test' && /^\/test-checkout\/([0-9a-f]{24})(\/pay|\/cancel)?$/.exec(path)
       if (paying && testing) {
@@ -194,6 +196,13 @@ export function createGateway(c: GatewayConfig): RequestListener {
         const fresh = Date.now() - new Date(session.session.createdAt).getTime() < 600_000
         if (!fresh) return json(res, 403, { detail: { code: 'FRESH', message: 'Sign in again to do this.' } })
         return json(res, 200, { deleteAt: await askToDelete(c, who) })
+      }
+      // feedback, mailed to support (feedback.ts)
+      if (path === '/api/feedback' && req.method === 'POST') {
+        if (!c.support) return json(res, 503, { detail: 'Feedback cannot be sent from here yet.' })
+        const status = await feedback(c.send, c.support, user, await body(req).catch(() => null))
+        const detail = { 200: '', 422: 'Write something first, in under 20,000 characters.', 429: 'That is five in an hour. Try again later.', 502: 'The mail service did not take it. Try again in a few minutes.' }[status]
+        return json(res, status, status === 200 ? { ok: true } : { detail })
       }
       // adding credit (topup.ts): open a checkout, then come back and see how it went
       if (path === '/api/topup' && req.method === 'POST') {

@@ -8,7 +8,8 @@ import { getMigrations } from 'better-auth/db/migration'
 import { genericOAuth, haveIBeenPwned, magicLink, twoFactor, username, type GenericOAuthConfig } from 'better-auth/plugins'
 import type { Pool } from 'pg'
 
-export type Send = (to: string, subject: string, text: string) => void | Promise<void>
+/** Sends one mail. False: it is known not to have gone. */
+export type Send = (to: string, subject: string, text: string) => void | boolean | Promise<void | boolean>
 export type AuthConfig = {
   pool: Pool
   origin: string // where the gateway is reached, e.g. https://app.kataki.example
