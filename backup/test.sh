@@ -11,7 +11,7 @@ docker build -q -t $N backup >/dev/null
 docker network create $N >/dev/null
 docker run -d --name $N-pg --network $N -e POSTGRES_DB=kataki -e POSTGRES_PASSWORD=pw postgres:17 >/dev/null
 run() {
-  docker run --rm -i --network $N -e PGHOST=$N-pg -e PGUSER=postgres -e PGPASSWORD=pw -e PGDATABASE=kataki \
+  docker run --rm -i --hostname kataki-backup --network $N -e PGHOST=$N-pg -e PGUSER=postgres -e PGPASSWORD=pw -e PGDATABASE=kataki \
     -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD="${PASSWORD-secret}" -e KATAKI_BACKUP_MAX_MB="${MAX_MB-5000}" \
     -v $N-engine:/engine -v $N-cloud:/cloud -v $N-state:/state -v $N-repo:/repo $N "$@"
 }
@@ -60,6 +60,13 @@ run bash -c "head -c 9000 /dev/urandom > /engine/libraries/ann/library.db; rm -f
 fails 'a damaged library makes the run fail' run backup.sh once
 run restore.sh library latest ben
 is "the others were still copied" "$(run sqlite3 /engine/libraries/ben/library.db 'SELECT group_concat(x) FROM t')" "ben one,ben new"
+
+# a run that was killed leaves its lock behind; the next one still works
+run bash -c "sleep 20 | restic backup --quiet --stdin & sleep 4; pkill -9 -x restic; true" >/dev/null 2>&1 || true
+is "a killed run leaves a lock" "$(run bash -c 'restic list locks --no-lock --quiet | wc -l')" "1"
+run bash -c "rm -f /engine/libraries/ann/library.db*"
+run backup.sh once
+is "the next run is not stopped by it" "$(run bash -c 'restic list locks --no-lock --quiet | wc -l')" "0"
 
 # over the limit the oldest copies go, the newest stays and still opens
 run bash -c "rm -f /engine/libraries/ann/library.db*; sqlite3 /engine/libraries/ann/library.db \"CREATE TABLE t(x); INSERT INTO t VALUES('ann new')\""

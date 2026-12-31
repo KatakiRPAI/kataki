@@ -32,6 +32,7 @@ one() (
   flock 9 # the hourly run and one asked for by hand take turns
   rm -rf "$STAGE" && mkdir -p "$STAGE/libraries" || exit 1
   local ok=0 lib to
+  restic unlock --quiet # a run that was killed leaves its lock; only locks nobody holds any more are removed
   pg_dump --format=custom --compress=0 --file="$STAGE/kataki.dump" || { echo "backup: the database was not dumped" >&2; ok=1; rm -f "$STAGE/kataki.dump"; }
   # the library first, then its pictures: one added in between is an extra file, not a missing one
   while IFS= read -r -d '' lib; do
@@ -57,7 +58,7 @@ if [ -z "${RESTIC_REPOSITORY:-}" ] || [ -z "${RESTIC_PASSWORD:-}" ]; then
   [ "${1:-}" = once ] && exit 1
   exec sleep infinity # stays up, unhealthy, so it is seen
 fi
-restic cat config >/dev/null 2>&1 || restic init || { echo "backup: the repository cannot be opened" >&2; [ "${1:-}" = once ] && exit 1; }
+restic cat config --no-lock >/dev/null 2>&1 || restic init || { echo "backup: the repository cannot be opened" >&2; [ "${1:-}" = once ] && exit 1; }
 while :; do
   if one; then touch "$STATE/ok"; echo "backup: done $(date -Is)"; else echo "backup: FAILED $(date -Is)" >&2; [ "${1:-}" = once ] && exit 1; fi
   [ "${1:-}" = once ] && exit 0
