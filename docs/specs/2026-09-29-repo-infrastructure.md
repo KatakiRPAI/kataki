@@ -48,6 +48,10 @@ Update this list as phases land (date · phase · what changed · anything left)
   library are in `/opt/kataki`). Update it there with `git pull && docker compose up -d --build`.
   It is one user's library, not the website: the gateway, GHCR images and `deploy.yml` are
   still owed.
+- 2026-12-31 · CI tests the engine on Python 3.12 (what we develop on) and 3.14 (what the
+  `Dockerfile` runs), on both systems: four `engine-tests` jobs. The required checks "engine
+  (ubuntu-latest)" and "engine (windows-latest)" now only report whether all four passed, so
+  the ruleset is unchanged.
 
 Decisions made (2026-09-29):
 
@@ -213,7 +217,8 @@ Done when a direct `git push origin main` is rejected and a PR shows the require
 
 Written 2026-09-29, checked with actionlint and zizmor; first real run on the first push.
 
-- [x] `engine`: `uv sync --locked`, ruff check + format check, pytest; Windows and Ubuntu.
+- [x] `engine`: `uv sync --locked`, ruff check + format check, pytest; Windows and Ubuntu,
+      Python 3.12 and 3.14.
 - [x] `app`: pnpm install (frozen lockfile), `typecheck`, `build` (runs `checks/copy.mjs`),
       `build:web`; the web build is a PR artifact for 7 days.
 - [x] `smoke`: `pnpm smoke` on Windows (Electron end to end).

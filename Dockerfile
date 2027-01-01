@@ -9,6 +9,7 @@ RUN pnpm install --frozen-lockfile
 COPY app/ ./
 RUN pnpm run build:web
 
+# CI tests the engine on this Python (.github/workflows/ci.yml): change both together
 FROM python:3.14-slim
 RUN pip install --no-cache-dir uv
 WORKDIR /kataki/engine
