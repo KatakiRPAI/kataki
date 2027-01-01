@@ -73,7 +73,7 @@ export default function Data() {
           </div>
         </K.SettingsRow>
         {!online && (
-          <K.SettingsRow title={t('da.keys')} description={t('da.keysSub', { n: keyed.length, names: new Intl.ListFormat('en').format(keyed.map((p) => p.name)), os: /Win/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : 'other' })}>
+          <K.SettingsRow title={t('da.keys')} description={t('da.keysSub', { n: keyed.length, names: new Intl.ListFormat('en').format(keyed.map((p) => p.name)), os: /Win/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other' })}>
             <K.Button size="sm" variant="ghost" disabled={!keyed.length}
               onClick={() => Promise.all(keyed.map((p) => api(`/providers/${p.id}`, 'PATCH', { api_key: '' }))).then(() => { reloadProviders(); toast(t('toast.keysForgotten'), {}, 3000) })}>
               {t('da.forgetKeys', { n: keyed.length })}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent as KeyEvent
 import type { IconName } from './ds/kataki'
 import { createPortal } from 'react-dom'
 import { K } from './ds'
+import { isTouch, usePhone, useSheet } from './phone'
 import { t } from './strings'
 
 /** Overlays, menus and toasts sit over the whole Sky page, rail included, in its Night/Day theme,
@@ -18,7 +19,8 @@ export function Overlay({ onClose, top, at, children }: { onClose: () => void; t
   useEffect(() => {
     const was = document.activeElement as HTMLElement | null
     const first = box.current?.querySelector<HTMLElement>('input:not([disabled]), textarea, select, button:not([aria-label="Close"])')
-    first?.focus()
+    if (isTouch() && !top) box.current?.focus() // fingers: the keyboard waits until a field is tapped
+    else first?.focus()
     const on = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || box.current !== [...document.querySelectorAll('.ov')].at(-1)) return // the top overlay only
       e.preventDefault()
@@ -28,13 +30,16 @@ export function Overlay({ onClose, top, at, children }: { onClose: () => void; t
     addEventListener('keydown', on, true)
     return () => {
       removeEventListener('keydown', on, true)
-      was?.focus?.()
+      was?.focus?.({ preventScroll: true })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const phone = usePhone()
+  useSheet(box, phone, () => close.current())
   return onPage(
-    <div className="ov" ref={box}>
+    <div className="ov" ref={box} tabIndex={-1}>
       <div className="ov__dim" style={at ? { background: 'transparent' } : undefined} onClick={() => close.current()} />
-      {at ? <div className="ov__at" style={{ left: at.getBoundingClientRect().left, bottom: innerHeight - at.getBoundingClientRect().top + 8 }}>{children}</div>
+      {at ? <div className="ov__at" style={phone ? undefined : { left: at.getBoundingClientRect().left, bottom: innerHeight - at.getBoundingClientRect().top + 8 }}>{children}</div>
         : <div className={`ov__win${top ? ' ov__win--top' : ''}`} onClick={(e) => e.target === e.currentTarget && close.current()}>{children}</div>}
     </div>,
   )
@@ -117,10 +122,12 @@ export const withMenu = (items: () => MenuItem[]) => ({
 export function Menus() {
   const m = useSyncExternalStore((f) => (menuSubs.add(f), () => menuSubs.delete(f)), () => menu)
   const box = useRef<HTMLDivElement>(null)
+  const phone = usePhone()
+  useSheet(box, phone && !!m, closeMenu)
   useEffect(() => {
     if (!m) return
-    box.current?.querySelector<HTMLElement>('.k-menu__item:not([disabled])')?.focus()
-    const away = (e: Event) => !box.current?.contains(e.target as Node) && closeMenu()
+    if (!isTouch()) box.current?.querySelector<HTMLElement>('.k-menu__item:not([disabled])')?.focus()
+    const away = (e: Event) => !phone && !box.current?.contains(e.target as Node) && closeMenu() // a phone's sheet has its own dim
     const keys = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu() }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -132,17 +139,19 @@ export function Menus() {
     }
     addEventListener('pointerdown', away, true)
     addEventListener('keydown', keys, true)
-    addEventListener('resize', closeMenu)
+    if (!phone) addEventListener('resize', closeMenu)
     return () => { removeEventListener('pointerdown', away, true); removeEventListener('keydown', keys, true); removeEventListener('resize', closeMenu) }
-  }, [m])
+  }, [m, phone])
   if (!m) return null
   const inScene = !!document.querySelector('.scene') // a menu over a story wears the Scene's colours
   const width = m.width ?? (inScene ? 300 : 260)
   const x = Math.max(8, Math.min(m.left ? m.x : m.x - width, innerWidth - width - 8))
   const y = Math.min(m.y, innerHeight - 40 * m.items.length - 24)
+  const list = <K.Menu scene={inScene} title={m.title} width={phone ? undefined : width} footer={m.footer} items={m.items.map((it) => ({ ...it, onSelect: it.onSelect && (() => { closeMenu(); it.onSelect!() }) }))} />
+  if (phone) return onPage(<div ref={box} className="msheet" data-sheet><div className="ov__dim" onClick={closeMenu} />{list}</div>)
   return onPage(
     <div ref={box} style={{ position: 'fixed', left: x, top: Math.max(8, y), zIndex: 45 }}>
-      <K.Menu scene={inScene} title={m.title} width={width} footer={m.footer} items={m.items.map((it) => ({ ...it, onSelect: it.onSelect && (() => { closeMenu(); it.onSelect!() }) }))} />
+      {list}
     </div>,
   )
 }

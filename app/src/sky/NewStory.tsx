@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, type Book, type Cast, type Item, type Story, type StorySummary } from '../api'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { ActBar, SubTop } from './Bar'
 import { face, scenery, useLibrary, useLoad, utc } from '../hooks'
 import { fullName, isDraft, storiesWith, tagline } from '../characters'
 import { Overlay } from '../overlay'
@@ -94,24 +96,27 @@ export default function NewStory() {
         }
       }
       if (bookId) await api(`/stories/${story.id}`, 'PATCH', { book_id: bookId })
-      navigate(`/story/${story.id}`)
+      navigate(`/story/${story.id}`, { replace: true }) // back from the story is the page before this form
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
     }
   }
 
+  const phone = usePhone()
   return (
     <main className="app__main" aria-label={t('ns.title')} style={{ gap: 24 }}
       onKeyDown={(e) => e.key === 'Escape' && !finding && navigate(-1)}>
-      <K.TopBar back={t('ns.back')} backHref="/stories" />
-      <div className="pg-head">
+      <SubTop back={t('ns.back')} href="/stories" title={t('title.newStory')} late={false} />
+      {phone ? (
+        <ActBar><K.Button variant="primary" size="lg" full disabled={!ready} loading={busy} onClick={start}>{t('ns.start')}</K.Button></ActBar>
+      ) : <div className="pg-head">
         <div>
           <h1 className="pg-title">{t('ns.title')}</h1>
           <p className="pg-sub">{t('ns.sub')}</p>
         </div>
         <K.Button variant="primary" size="lg" disabled={!ready} loading={busy} onClick={start}>{t('ns.start')}</K.Button>
-      </div>
+      </div>}
 
       <div className="ns-grid">
         <div className="col" style={{ gap: 22, minWidth: 0 }}>
@@ -224,7 +229,7 @@ export default function NewStory() {
             <span className="t-meta">{t('talk.sub')}</span>
             <K.TextField label={t('ns.name')} optional story value={name} onChange={setName} hint={t('ns.nameHint')} max={60} />
             {error && <K.Alert title={t('scene.err.title')}>{error}</K.Alert>}
-            <K.Button variant="primary" full size="lg" disabled={!ready} loading={busy} onClick={start}>{t('ns.start')}</K.Button>
+            {!phone && <K.Button variant="primary" full size="lg" disabled={!ready} loading={busy} onClick={start}>{t('ns.start')}</K.Button>}
           </div>
         </aside>
       </div>

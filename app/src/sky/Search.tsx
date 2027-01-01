@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { Bar, PickChip } from './Bar'
 import { face, useLibrary, utc } from '../hooks'
 import { lookup, nearly, remember, type Hit } from '../search'
 import { relative, t, type Key } from '../strings'
@@ -67,10 +69,12 @@ export default function Search() {
   }
   const submit = () => setParams(typed.trim() ? { q: typed.trim() } : {}, { replace: true })
   const list = of(tab)
+  const phone = usePhone()
   return (
     <main className="app__main" aria-label={t('sr.results.label')} style={{ gap: 24 }}>
+      {phone && <Bar title={t('title.search')} back="/home" />}
       <div className="row" style={{ gap: 16 }}>
-        <K.TextLink href="/home" icon="left">{t('rail.home')}</K.TextLink>
+        {!phone && <K.TextLink href="/home" icon="left">{t('rail.home')}</K.TextLink>}
         <form style={{ flex: 1 }} onSubmit={(e) => { e.preventDefault(); submit() }}>
           <K.SearchField size="lg" value={typed} onChange={setTyped} label={t('sr.search')} placeholder={t('sr.search')} shortcut={false} />
         </form>
@@ -87,13 +91,13 @@ export default function Search() {
         <>
           <div className="pg-head">
             <div>
-              <h1 className="pg-title">“{q}”</h1>
+              {!phone && <h1 className="pg-title">“{q}”</h1>}
               <p className="pg-sub">{t('sr.results', { n: found.length })}</p>
             </div>
-            <div style={{ width: 220 }}>
+            {phone ? <PickChip icon="filter" title={t('sr.sort')} value={sort} onPick={(v) => setSort(v as Sort)} options={(['best', 'newest', 'oldest'] as Sort[]).map((s) => [s, t(`sr.${s}` as Key)])} /> : <div style={{ width: 220 }}>
               <K.Select label={t('sr.sort')} options={(['best', 'newest', 'oldest'] as Sort[]).map((s) => t(`sr.${s}` as Key))} value={t(`sr.${sort}` as Key)}
                 onChange={(v) => setSort((['best', 'newest', 'oldest'] as Sort[]).find((s) => t(`sr.${s}` as Key) === v) ?? 'best')} />
-            </div>
+            </div>}
           </div>
           <K.Tabs label={t('sr.results.label')} size="sm" tabs={TABS.map((tb) => t(`sr.${tb}` as Key))} counts={counts} value={t(`sr.${tab}` as Key)}
             onChange={(v) => { setTab(TABS.find((tb) => t(`sr.${tb}` as Key) === v) ?? 'all'); setAll(false) }} />

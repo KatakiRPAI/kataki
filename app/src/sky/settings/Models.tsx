@@ -123,7 +123,7 @@ function LocalModels() {
             )
           })}
         </K.Panel>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row mo-add" style={{ gap: 8 }}>
           <K.Button size="sm" icon="search" onClick={() => setAdding('find')}>{t('mo.find')}</K.Button>
           <K.Button size="sm" icon="plus" onClick={() => setAdding('api')}>{t('mo.addOnline')}</K.Button>
           <K.Button size="sm" variant="ghost" icon="refresh" href="/welcome">{t('mo.setup')}</K.Button>
@@ -246,7 +246,7 @@ function AddApi({ onClose, onAdded }: { onClose: () => void; onAdded: () => void
   }
   return (
     <Overlay onClose={cancel}>
-      <K.Dialog icon="globe" size="lg" title={t('api.title')} description={t('api.desc')} note={t('fr.keyStored', { os: /Win/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : 'other' })} onClose={cancel}
+      <K.Dialog icon="globe" size="lg" title={t('api.title')} description={t('api.desc')} note={t('fr.keyStored', { os: /Win/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other' })} onClose={cancel}
         actions={[
           <K.Button key="c" variant="ghost" onClick={cancel}>{t('api.cancel')}</K.Button>,
           made?.models.length ? <K.Button key="a" variant="primary" disabled={!model} onClick={add}>{t('api.add')}</K.Button>

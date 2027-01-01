@@ -3,14 +3,17 @@
 import { useNavigate } from 'react-router'
 import { K } from '../ds'
 import { face, useLibrary } from '../hooks'
+import { usePhone } from '../phone'
 import { usePrefs } from '../prefs'
 import { openPalette, personaMenu } from './Palette'
 
 export default function Top() {
+  const phone = usePhone() // there the page's own Bar has both
   const navigate = useNavigate()
   const { items, byId } = useLibrary()
   const [prefs] = usePrefs()
   const persona = typeof prefs.persona === 'number' ? byId.get(prefs.persona) : undefined
+  if (phone) return null
   return (
     <div className="top"
       onClick={(e) => {

@@ -5,8 +5,10 @@ import { api, download, type ActivityEvent, type Person, type StorySummary } fro
 import { said } from '../characters'
 import { storyMenu } from './storyMenu'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { Bar, BarButton, PickChip } from './Bar'
 import { face, scenery, useLibrary, useLoad, utc } from '../hooks'
-import { Overlay, toast, withMenu } from '../overlay'
+import { openMenu, Overlay, toast, withMenu } from '../overlay'
 import { keptAt } from '../online/session'
 import { relative, t, type Key } from '../strings'
 
@@ -55,7 +57,24 @@ export default function Stories() {
     .sort(ORDER[sort])
   const current = shown.find((s) => s.id === picked) ?? shown[0]
 
-  const head = (
+  const phone = usePhone()
+  const head = phone ? (
+    <>
+      <Bar title={t('stories.title')}><BarButton icon="plus" filled label={t('stories.new')} href="/stories/new" /></Bar>
+      {all.length > 0 && (
+        <div className="finder">
+          <K.SearchField placeholder={t('stories.find')} label={t('stories.find')} value={query} onChange={setQuery} />
+          <div className="chips" data-hscroll>
+            <PickChip icon="filter" title={t('chars.sortBy')} options={SORTS.map((s) => [s, sortLabel(s)])} value={sort} onPick={(v) => setSort(v as Sort)} />
+            <PickChip title={t('stories.by')} options={[['story', t('stories.byStory')], ['character', t('stories.byCharacter')]]} value={by} onPick={(v) => setParams(v === 'character' ? { by: v } : {}, { replace: true })} />
+            {chips.filter(([id, , n]) => n || id === filter).map(([id, label, n]) => (
+              <K.Chip key={id} count={n} icon={id === 'pinned' ? 'pushpin' : undefined} pressed={filter === id} onPress={() => setFilter(id)}>{label}</K.Chip>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  ) : (
     <div className="pg-head">
       <div className="row" style={{ gap: 20, alignItems: 'center' }}>
         <h1 className="pg-title">{t('stories.title')}</h1>
@@ -85,7 +104,19 @@ export default function Stories() {
   }
 
   const menuOf = (s: StorySummary) => withMenu(() => storyMenu(s, navigate, reload, (what) => { setPicked(s.id); setOpen(what) }))
-  const card = (s: StorySummary, compact = false) => (
+  // a phone has no preview beside the list: a tap plays the story, the dots do the rest
+  const row = (s: StorySummary) => (
+    <div key={s.id} role="listitem" className="prow" onContextMenu={menuOf(s).onContextMenu}>
+      <a href={`/story/${s.id}`}>
+        <K.StoryCard title={s.title} book={s.book?.title ?? t('home.noBook')} pinned={s.pinned}
+          people={s.cast.map((c) => { const f = face(byId.get(c.lib_item_id ?? -1), c.name); return { who: f.who, src: f.src, name: c.name } })}
+          quote={s.last_line ? quoted(s.last_line.text) : t('home.noLine')} when={relative(utc(s.last_at))} storyTime={s.date} />
+      </a>
+      <span className="prow__more" onClick={(e) => openMenu(e.currentTarget, storyMenu(s, navigate, reload, (what) => { setPicked(s.id); setOpen(what) }), s.title)}>
+        <K.IconButton icon="dots" variant="plain" label={t('chars.more', { name: s.title })} /></span>
+    </div>
+  )
+  const card = (s: StorySummary, compact = false) => phone ? row(s) : (
     <div key={s.id} role="listitem" onContextMenu={menuOf(s).onContextMenu} onClick={() => setPicked(s.id)} onDoubleClick={() => navigate(`/story/${s.id}`)}
       onKeyDown={(e) => { if (e.key === 'Enter') setPicked(s.id); if (e.key === 'F2') { setPicked(s.id); setOpen('rename') }; menuOf(s).onKeyDown(e) }} tabIndex={0} style={{ cursor: 'pointer' }}>
       <K.StoryCard title={s.title} book={s.book?.title ?? t('home.noBook')} pinned={s.pinned} selected={s.id === current?.id} compact={compact}
@@ -99,7 +130,7 @@ export default function Stories() {
   return (
     <main className="app__main" aria-label={t('stories.title')} style={{ gap: 20 }}>
       {head}
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      {!phone && <div className="row" style={{ justifyContent: 'space-between' }}>
         <div className="row row--wrap" style={{ gap: 8 }}>
           {chips.map(([id, label, n]) => (
             <K.Chip key={id} size="sm" count={n} icon={id === 'pinned' ? 'pushpin' : undefined} pressed={filter === id} onPress={() => setFilter(id)}>{label}</K.Chip>
@@ -108,7 +139,7 @@ export default function Stories() {
         <div style={{ width: 200 }}>
           <K.Select label="" options={SORTS.map(sortLabel)} value={sortLabel(sort)} onChange={(v) => setSort(SORTS.find((s) => sortLabel(s) === v) ?? 'played')} />
         </div>
-      </div>
+      </div>}
       <div className="st-grid">
         <div className="st-list" role="list" aria-label={t('stories.title')}>
           {!shown.length && <p className="t-meta">{t('stories.none')}</p>}
@@ -124,7 +155,7 @@ export default function Stories() {
             )
           })}
         </div>
-        {current && <Preview key={current.id} story={current} onRename={() => setOpen('rename')} onExport={() => setOpen('export')} onDelete={() => setOpen('delete')}
+        {current && !phone && <Preview key={current.id} story={current} onRename={() => setOpen('rename')} onExport={() => setOpen('export')} onDelete={() => setOpen('delete')}
           onPin={() => { const s = current; api(`/stories/${s.id}`, 'PATCH', { pinned: !s.pinned }).then(() => { reload(); toast(t('toast.pinned', { pinned: s.pinned ? 'no' : 'yes' }), { icon: 'pushpin', action: t('toast.undo'), onAction: () => api(`/stories/${s.id}`, 'PATCH', { pinned: s.pinned }).then(reload) }, 10000) }) }} />}
       </div>
 

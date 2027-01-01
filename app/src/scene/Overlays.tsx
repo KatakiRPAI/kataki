@@ -80,7 +80,7 @@ export function ScenePlace({ story, characters, onClose, onChange }: {
     <Overlay onClose={onClose}>
       <section className="scene-card spop" role="dialog" aria-label={t('place.title')} style={{ width: 520 }}>
         <h3>{t('place.title')}</h3>
-        <div className="row" style={{ gap: 14 }}>
+        <div className="row place__now" style={{ gap: 14 }}>
           {(s.src || s.place) && <K.SceneStage place={s.place} src={s.src} height={90} alt={now?.name} />}
           <span className="scene-t">{t('place.now', { place: story.place?.name ?? t('place.nowhere'), when: story.date })}</span>
         </div>

@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { api, sendFile, type Item, type Look, type StorySummary } from '../api'
 import { isDraft, isPersona, storiesWith, tagline, type Group } from '../characters'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { Bar, BarButton, PickChip } from './Bar'
 import { face, useLibrary, useLoad, useNarrow, utc } from '../hooks'
 import { openMenu, Overlay, toast, withMenu } from '../overlay'
 import { relative, t, type Key } from '../strings'
@@ -59,10 +61,29 @@ export default function Characters() {
   }
   const saveGroups = (next: Group[]) => api('/settings', 'PUT', { groups: next }).then(reloadSettings)
 
+  const phone = usePhone()
+
   return (
     <main className="app__main" aria-label={t('chars.title')} style={{ gap: 26 }}>
       <Top />
-      <div className="pg-head">
+      {phone ? (
+        <>
+          <Bar title={t('chars.title')}>
+            <BarButton icon="plus" filled label={t('chars.new')} onClick={(e) => openMenu(e.currentTarget, [
+              { label: t('chars.new'), icon: 'user', onSelect: () => navigate('/characters/new') },
+              { label: t('chars.import'), icon: 'download', onSelect: () => setImporting(true) },
+              { label: t('groups.new'), icon: 'users', onSelect: () => setGrouping('new') },
+            ], t('home.newThing'))} />
+          </Bar>
+          <div className="chips" data-hscroll>
+            <PickChip icon="filter" title={t('chars.sortBy')} options={SORTS.map((s) => [s, sortLabel(s)])} value={sort} onPick={(v) => setSort(v as Sort)} />
+            <PickChip title={t('chars.showAs')} options={[['grid', t('chars.grid')], ['list', t('chars.list')]]} value={shownAs} onPick={(v) => pickView(t(v === 'list' ? 'chars.list' : 'chars.grid'))} />
+            {FILTERS.map((f) => [f, people.filter(test[f]).length] as const).filter(([f, n]) => n || f === filter).map(([f, n]) => (
+              <K.Chip key={f} pressed={filter === f} icon={f === 'fav' ? 'star' : undefined} count={n} onPress={() => setFilter(f)}>{t(`chars.f.${f}` as Key)}</K.Chip>
+            ))}
+          </div>
+        </>
+      ) : <><div className="pg-head">
         <div>
           <h1 className="pg-title">{t('chars.title')}</h1>
           <p className="pg-sub">{t('chars.sub', { characters: people.length, drafts: people.filter(isDraft).length, groups: groups.length })}</p>
@@ -91,7 +112,7 @@ export default function Characters() {
         <div style={{ width: 220 }}>
           <K.Select label={t('chars.sortBy')} options={SORTS.map(sortLabel)} value={sortLabel(sort)} onChange={(v) => setSort(SORTS.find((s) => sortLabel(s) === v) ?? 'played')} />
         </div>
-      </div>
+      </div></>}
 
       {!shown.length && items.length > 0 ? (
         <div style={{ maxWidth: 620, paddingTop: 20 }}>
@@ -109,7 +130,7 @@ export default function Characters() {
               <div key={c.id} className="ch-card" {...withMenu(() => menuFor(c))}>
                 <a href={`/characters/${c.id}`} aria-label={c.name} className="ch-card__link" />
                 <K.CharacterCard {...f} focus={c.data.focus} name={c.name} line={tagline(c)} when={when(c)} stories={storiesWith(c, stories).length}
-                  featured={c.id === featured} badge={badge(c)} badgeTone={badge(c) === t('chars.badge.story') ? 'warm' : undefined} alt={c.data.alt}
+                  featured={!phone && c.id === featured} badge={badge(c)} badgeTone={badge(c) === t('chars.badge.story') ? 'warm' : undefined} alt={c.data.alt}
                   continueHref={last ? `/story/${last.id}` : undefined}
                   onMore={() => openMenu(document.activeElement ?? document.body, menuFor(c))} />
               </div>

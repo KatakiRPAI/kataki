@@ -123,8 +123,16 @@ The owner chose Better Auth on 2026-10-02, so the gateway is a small TypeScript 
       375 × 812 on Home, Stories, Characters, World, You, every Settings panel, the Scene and its
       Here panel, and Add credit. Peek and the story's
       settings sheet fill the screen (2026-10-03; they were a fixed 420 px panel half off it); the
-      character editor, profile, new story and World checked at 375 px. Not done: phone designs
-      (**[owner]**: the designer), touch gestures.
+      character editor, profile, new story and World checked at 375 px.
+      **Replaced (2027-01-01) by a phone shape of its own** (`phone.css`, `phone.ts`, `sky/Bar.tsx`,
+      `scene/PhoneComposer.tsx`): five labelled tabs; one bar per page; the next step fixed at the
+      bottom; menus and dialogs as sheets that pull down or close with the phone's Back; a story
+      fills the screen with a one-row composer above the keyboard (its extras behind the plus,
+      who is here behind the title, a line's tools on a tap); first run and sign-in to match; a
+      manifest and icons, so it can go on the home screen. Also used by a phone on its side.
+      Checked in Chrome's phone mode at 320, 390, 430 and 844 × 390, Night and Day, text at
+      150 %, a line sent and answered. Not done: a check on a real iPhone and Android phone,
+      working offline.
 - [ ] G10 · Settings › Models online (design brief 3, K). Built (2026-10-03): online the page is
       the service's jobs, each with its model and about what 100 replies cost (`GET /roles` now
       carries `reply_cost`, priced at `usage.REPLY`); no servers, keys or tuning, which the

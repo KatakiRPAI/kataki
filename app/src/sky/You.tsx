@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { api, mediaUrl, upload, type Item, type Person, type Profile, type Pronouns, type StorySummary } from '../api'
 import { fullName, isPersona, pronoun, tagline } from '../characters'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { Bar, BarButton } from './Bar'
 import { face, useLibrary, useLoad } from '../hooks'
 import { Overlay, toast, withMenu, type MenuItem } from '../overlay'
 import { setPref, usePrefs } from '../prefs'
@@ -35,15 +37,16 @@ export default function You() {
     { divider: true },
     { label: t('pcm.delete'), icon: 'trash', danger: true, disabled: isDef(p), onSelect: () => setDeleting(p) },
   ]
+  const phone = usePhone()
   const isDef = (p: Item) => p.id === (def ?? personas[0]?.id) && def !== null
   const played = current ? (stories ?? []).filter((s) => s.persona?.lib_item_id === current.id).length : 0
   const f: { who?: string; src?: string } = current ? face(current) : {}
   return (
     <main className="app__main" aria-label={t('you.title')} style={{ gap: 28 }}>
-      <div className="pg-head">
+      {phone ? <Bar title={t('you.title')}><BarButton icon="cog" label={t('title.settings')} href="/settings" /></Bar> : <div className="pg-head">
         <div><h1 className="pg-title">{t('you.title')}</h1><p className="pg-sub">{t('you.sub')}</p></div>
         <K.Button icon="plus" onClick={() => setEditing('new')}>{t('you.new')}</K.Button>
-      </div>
+      </div>}
 
       <ProfileCard />
 

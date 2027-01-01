@@ -4,6 +4,8 @@ import { useNavigate, useParams } from 'react-router'
 import { api, type StorySummary } from '../api'
 import { fullName, isPersona } from '../characters'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { Bar } from './Bar'
 import type { IconName } from '../ds/kataki'
 import { openFeedback } from './Feedback'
 import Top from './Top'
@@ -53,14 +55,14 @@ export default function Settings() {
   const asked = useParams().panel as Panel
   const panel: Panel = PANELS.includes(asked) ? asked : 'general'
   last.panel = panel
+  const phone = usePhone()
   return (
     <main className="app__main" aria-label={t('set.nav')} style={{ gap: 24 }}>
       <Top />
-      <h1 className="pg-title">{t('set.nav')}</h1>
-      {asked && <span className="set__back"><K.TextLink icon="left" href="/settings">{t('set.all')}</K.TextLink></span>}
+      {phone ? <Bar title={t(asked ? `set.n.${panel}` as Key : 'set.nav')} back={asked ? '/settings' : '/you'} /> : <h1 className="pg-title">{t('set.nav')}</h1>}
       <div className={`set${asked ? ' set--open' : ' set--list'}`}>
-        <K.SideNav label={t('set.nav')} active={t(`set.n.${panel}` as Key)}
-          items={PANELS.map((p) => ({ icon: ICONS[p], label: t(`set.n.${p}` as Key), href: `/settings/${p}` }))}
+        <K.SideNav label={t('set.nav')} active={phone ? '' : t(`set.n.${panel}` as Key)}
+          items={PANELS.filter((p) => !(phone && p === 'shortcuts')).map((p) => ({ icon: ICONS[p], label: t(`set.n.${p}` as Key), href: `/settings/${p}` }))}
           footer={<K.TextLink icon="spark" href="/settings/about">{t('set.n.new')}</K.TextLink>} />
         <div className="set__panel">
           {panel === 'general' && <General />}
@@ -79,7 +81,7 @@ export default function Settings() {
   )
 }
 
-const OS = navigator.userAgent.includes('Windows') ? 'win' : navigator.userAgent.includes('Mac') ? 'mac' : 'other'
+const OS = navigator.userAgent.includes('Windows') ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other'
 
 function General() {
   const { items } = useLibrary()
