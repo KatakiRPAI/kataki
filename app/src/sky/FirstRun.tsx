@@ -1,5 +1,6 @@
 // Opening (A1, A2), first run (B1–B6) and Nobody is answering (N1).
 import { useEffect, useState, type ReactNode } from 'react'
+import { GROUND, useTint } from '../phone'
 import { useNavigate, useParams } from 'react-router'
 import { api, mediaUrl, upload, type Item, type Provider, type RoleRow, type Story, type StorySummary } from '../api'
 import { byShipped, isCharacter, isDraft, isPersona } from '../characters'
@@ -63,11 +64,13 @@ export function Opening() {
 }
 
 function Frame({ step, gap, children }: { step: 1 | 2; gap?: number; children: ReactNode }) {
+  const theme = skyTheme(usePrefs()[0])
+  useTint(GROUND[theme])
   return (
-    <div data-theme={skyTheme(usePrefs()[0])} className="fr">
+    <div data-theme={theme} className="fr">
       <K.Sky />
       <main className="fr__col" style={gap ? { gap } : undefined} aria-label={t('fr.step', { n: step })}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><span className="fr__mark">{t('app.name')}</span><span className="t-meta">{t('fr.step', { n: step })}</span></div>
+        <div className="row fr__head" style={{ justifyContent: 'space-between' }}><span className="fr__mark">{t('app.name')}</span><span className="t-meta">{t('fr.step', { n: step })}</span></div>
         {children}
       </main>
     </div>
@@ -113,7 +116,7 @@ function Doors() {
         </K.DoorCard>
         <K.DoorCard icon="globe" eyebrow={t('fr.onlineTag')} title={t('fr.online')} actions={<K.Button onClick={() => navigate('/welcome/online')}>{t('fr.addKey')}</K.Button>}>{t('fr.onlineBody')}</K.DoorCard>
       </div>
-      <div className="row" style={{ justifyContent: 'space-between', paddingTop: 8 }}>
+      <div className="row fr__after" style={{ justifyContent: 'space-between', paddingTop: 8 }}>
         <div className="row" style={{ gap: 10 }}>
           <K.AvatarStack people={six} size={30} max={6} label={t('fr.sixLabel')} />
           <span style={{ fontSize: 14, color: 'var(--mid)' }}>{t('fr.six')}</span>
@@ -315,7 +318,7 @@ function Who() {
         </div>
         <K.Button size="sm" onClick={() => setPersona(true)}>{t('fr.change')}</K.Button>
       </div>
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="row fr__go" style={{ justifyContent: 'space-between' }}>
         <K.Button variant="ghost" icon="left" onClick={() => navigate('/welcome')}>{t('fr.back')}</K.Button>
         <div className="row" style={{ gap: 16 }}>
           <K.Button variant="link" onClick={() => { navigate('/home', { replace: true }); startingCredit() }}>{t('fr.empty')}</K.Button>

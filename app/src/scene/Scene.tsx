@@ -1,11 +1,12 @@
 // The Scene (P1–P21, Q1–Q5): docs/handoff/kataki-handoff/SCENE.md.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, stream, type Provider, type RoleRow, type Burst, type Cast, type CastEntity, type ContextLog, type KnownMemory, type Message, type Person, type Signals, type Story, type StoryUi, type TurnDone, type TurnMeta, type Version } from '../api'
 import { K } from '../ds'
 import { face, scenery, twelve, useLibrary, useLoad, useNarrow, usePoll, useTitle } from '../hooks'
 import { openMenu, Overlay, toast, type MenuItem } from '../overlay'
 import { paced, pacer, SPEEDS, type Speed } from '../pace'
+import { GROUND, isTouch, usePhone, useTint } from '../phone'
 import { pref } from '../prefs'
 import { t } from '../strings'
 import { is, keysOf, parts } from '../shortcuts'
@@ -17,6 +18,7 @@ import Backstage from './Backstage'
 import Lines, { Bubbles, type LineActions, type Play } from './Lines'
 import { force, kind, read, spans, type Mode } from './modes'
 import { CharacterCard, FindBar, PassTime, ScenePlace, StorySettings, type Pass } from './Overlays'
+import PhoneComposer from './PhoneComposer'
 import Queue from './Queue'
 import { later } from './time'
 import { add, type Waiting } from './waiting'
@@ -100,7 +102,7 @@ export default function Scene() {
 
   useEffect(() => () => controller.current?.abort(), [])
   useEffect(() => { api(`/stories/${id}/seen`, 'POST').catch(() => {}) }, [id])
-  useEffect(() => { if (data && !params.get('line')) document.querySelector<HTMLElement>('.k-chat__composer textarea')?.focus() }, [!!data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data && !params.get('line') && !isTouch()) document.querySelector<HTMLElement>('.k-chat__composer textarea')?.focus({ preventScroll: true }) }, [!!data]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     api<ContextLog>(`/stories/${id}/context`).then((c) => setMeter({ used: c.est_tokens, budget: c.budget }), () => {})
   }, [id])
@@ -117,17 +119,26 @@ export default function Scene() {
   useLayoutEffect(() => {
     const el = lines()
     if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [data, live?.text, said, failed, play, queue, queueEditing])
+  }, [data, live, said, failed, play, queue, queueEditing])
   useEffect(() => {
     const el = lines()
     if (!el) return
+    let was = `${el.scrollHeight}|${el.clientHeight}`
     const on = () => {
+      const now = `${el.scrollHeight}|${el.clientHeight}`
+      // the page moved, not the reader: lines that grew or shrank don't count as scrolling away
+      if (now !== was && follow.current) { was = now; el.scrollTop = el.scrollHeight; return }
+      was = now
       const up = el.scrollHeight - el.scrollTop - el.clientHeight
       follow.current = up < 40
       setBelow(up > el.clientHeight)
     }
     el.addEventListener('scroll', on, { passive: true })
-    return () => el.removeEventListener('scroll', on)
+    // the keyboard coming up (or a taller composer) leaves less room: the newest line stays in view
+    const fit = new ResizeObserver(() => { if (follow.current) el.scrollTop = el.scrollHeight })
+    fit.observe(el)
+    document.fonts?.ready.then(() => { if (follow.current) el.scrollTop = el.scrollHeight })
+    return () => { el.removeEventListener('scroll', on); fit.disconnect() }
   }, [!!data, reading]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (found) document.getElementById(`line-${found}`)?.scrollIntoView({ block: 'center' })
@@ -233,6 +244,8 @@ export default function Scene() {
   useEffect(() => () => clearTimeout(skipTimer.current), [])
 
   const speaker = answer === 'any' ? null : answer === 'narrator' ? 'narrator' : Number(answer)
+  const phone = usePhone()
+  useTint(GROUND.scene)
   const narrow = useNarrow(1024) // R4: the header folds, the widgets go behind "Here"
   const present = data?.cast.entities.filter((e) => e.is_ai && e.kind === 'character' && e.present) ?? []
   /** Your line is written first; only the reply waits for a model (SCENE.md › A turn). */
@@ -357,6 +370,7 @@ export default function Scene() {
       : [{ label: t('lm.delete'), detail: t('lm.deleteDetail'), icon: 'trash' as const, danger: true, disabled: !!live, onSelect: () => setConfirm({ kind: 'delete', m }) }]),
   ]
   const storyMenu = (): MenuItem[] => [
+    ...(phone ? [{ label: t('scene.search'), icon: 'search' as const, onSelect: () => setFinding(true) }] : []),
     { label: t('sm.edit'), detail: t('sm.editDetail'), icon: 'layers', shortcut: parts(keysOf('widgets')), onSelect: () => { setReading(false); setArranging(true) } },
     { label: t('sm.reading'), detail: t('sm.readingDetail'), icon: 'book', shortcut: parts(keysOf('reading')), onSelect: () => setReading(true) },
     { label: t('sm.scene'), detail: t('sm.sceneDetail'), icon: 'map-pin', onSelect: () => setOpen('place') },
@@ -490,7 +504,44 @@ export default function Scene() {
     }
     return false
   }
-  const header = (
+  const toNewest = () => { follow.current = true; const el = lines(); if (el) el.scrollTop = el.scrollHeight }
+  const composer = phone ? (
+    <PhoneComposer value={draft} onChange={setDraft} onSend={(v) => send(v)} placeholder={placeholder} onKey={onKey}
+      streaming={!!live} onStop={() => controller.current?.abort()} onContinue={() => send('')} onPassTime={() => setOpen('pass')}
+      advanced={advanced} onAdvanced={setAdvanced} mode={t(`mode.${mode.toLowerCase()}` as 'mode.auto')} auto={mode === 'Auto'} detected={detected} onMode={(at) => pickMode(at, mode, setMode)}
+      reads={reads} mirror={spans(draft).map((s, i) => (s.as ? <em key={i} className={`k-${s.as}`}>{s.text}</em> : s.text))}
+      queued={queue.length ? t('composer.queued', { n: queue.length }) : undefined}
+      hearing={heard.map((e) => face(item(e), e.name))}
+      hearingText={heard.length ? t('scene.hearing', { names: new Intl.ListFormat('en').format(heard.map((e) => e.name)) }) : t('mode.thinkSub')}
+      away={away.length ? t('composer.away', { names: new Intl.ListFormat('en').format(away.map((e) => e.name)), n: away.length }) : undefined}
+      jump={below ? toNewest : undefined}
+      tokens={meter ? t('scene.tokens', { used: meter.used.toLocaleString('en'), limit: meter.budget.toLocaleString('en') }) : undefined}
+      answers={answers} answer={answer} onAnswer={(a) => setAnswer(a as Answer)} />
+  ) : null
+  // the widgets stand beside the chat; on a phone they come up as a sheet
+  const inHere = (board: ReactNode) => phone ? (
+    <Overlay onClose={() => { setHere(false); setArranging(false) }}>
+      <section className="k-sheet k-sheet--scene herep" role="dialog" aria-modal="true" aria-label={t('scene.hereTitle')}>
+        {!arranging && <h2 className="herep__h">{t('scene.hereTitle')}</h2>}
+        {board}
+      </section>
+    </Overlay>
+  ) : board
+  const seeHere = () => { setHere(true); (document.activeElement as HTMLElement | null)?.blur() }
+  const header = phone ? (
+    <header className="phead scene__tr">
+      <a className="phead__btn" href={backstage ? undefined : '/stories'} role={backstage ? 'button' : undefined} tabIndex={0} aria-label={t(backstage ? 'bs.leave' : 'scene.back')}
+        onClick={(e) => {
+          if (backstage) { e.preventDefault(); setBackstage(false) }
+          else if ((window.history.state as { idx?: number } | null)?.idx) { e.preventDefault(); navigate(-1) }
+        }}><K.Icon name="left" size={24} /></a>
+      <button type="button" className="phead__title" disabled={backstage} onClick={seeHere} aria-label={`${story.title}. ${t('scene.hereTitle')}`}>
+        {!backstage && present.length > 0 && <K.AvatarStack people={present.map((e) => face(itemOf(e.id), e.name))} size={34} max={2} />}
+        <span><b>{story.title}</b><small>{backstage ? t('sm.backstage') : [twelve(story.clock), story.place?.name].filter(Boolean).join(' · ')}</small></span>
+      </button>
+      {!backstage && <button type="button" className="phead__btn k-scenebtn" aria-label={t('scene.menu')} aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, storyMenu())}><K.Icon name="dots" size={22} /></button>}
+    </header>
+  ) : (
     <>
       <div className="scene__tl">
         <K.SceneHeader title={story.title} backHref="/home"
@@ -525,7 +576,7 @@ export default function Scene() {
         <>
           <div className="scene__tl row" style={{ gap: 12 }}>
             <K.SceneButton icon="x" label={t('read.leave')} onClick={() => setReading(false)} />
-            <span className="scene-t">{t('read.hint')}</span>
+            <span className="scene-t">{phone ? story.title : t('read.hint')}</span>
           </div>
           <div className="scene__tr">
             <K.SceneButton icon="search" label={t('scene.search')} onClick={() => setFinding(true)} />
@@ -546,8 +597,17 @@ export default function Scene() {
                 toast(t('toast.forgot', { name: 'none', n: 1 }), { icon: 'eyeoff', action: t('toast.undo'), onAction: () => api(`/memories/${m.memory_id}`, 'PATCH', { hidden: false }).then(() => setTick((x) => x + 1)) })
               }} />
           )}
-          <div className="scene__chat" ref={chat} inert={arranging || backstage}>
-            <K.ChatPanel label={t('scene.label')} composer={
+          <div className="scene__chat" ref={chat} inert={arranging || backstage}
+            onClick={phone ? (e) => { // no pointer to hover with: a tap on a line brings up its tools, another puts them away
+              const el = e.target as Element
+              const line = el.closest('.k-line.has-tools')
+              if (!line || el.closest('button, a, textarea, input') || String(getSelection() ?? '')) return
+              const on = line.hasAttribute('data-on')
+              chat.current?.querySelectorAll('.k-line[data-on]').forEach((x) => x.removeAttribute('data-on'))
+              line.toggleAttribute('data-on', !on)
+              if (!on) requestAnimationFrame(() => line.querySelector('.k-linetools')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+            } : undefined}>
+            <K.ChatPanel label={t('scene.label')} composer={composer ??
               <K.Composer value={draft} onChange={setDraft} onSend={(v: string) => send(v)} placeholder={placeholder} onKey={onKey}
                 streaming={!!live} onStop={() => controller.current?.abort()} onContinue={() => send('')} onPassTime={() => setOpen('pass')}
                 advanced={advanced} onAdvanced={setAdvanced} mode={mode === 'Auto' ? t('mode.auto') : mode} detected={detected}
@@ -609,16 +669,16 @@ export default function Scene() {
               <Queue queue={queue} set={setQueue} editing={queueEditing} onEditing={setQueueEditing} name={persona} texting={texting} pickMode={pickMode}
                 to={(typeof speaker === 'number' ? present.find((e) => e.id === speaker) : present[0])?.name} />
             </K.ChatPanel>
-            {below && (
-              <button type="button" className="k-scenechip jump" onClick={() => { follow.current = true; const el = lines(); if (el) el.scrollTop = el.scrollHeight }}>
+            {below && !phone && (
+              <button type="button" className="k-scenechip jump" onClick={toNewest}>
                 <K.Icon name="down" size={14} />{t('scene.jump')}
               </button>
             )}
           </div>
-          {!backstage && (
+          {!backstage && (!phone || here || arranging) && inHere(
             <Board story={story} people={present} everyone={characters} itemOf={item} speaking={live && !live.text ? live.speakerId ?? undefined : undefined}
-              active={lastSpeakers} editing={arranging} onDone={() => setArranging(false)} onSave={saveUi} onPassTime={() => setOpen('pass')}
-              onOpen={setCard} busy={!!live} detail={feelingOf}
+              active={lastSpeakers} editing={arranging} onDone={() => setArranging(false)} onSave={saveUi} onPassTime={() => { setHere(false); setOpen('pass') }}
+              onOpen={(eid) => { setHere(false); setCard(eid) }} busy={!!live} detail={feelingOf}
               onAnswer={(eid) => { setAnswer(String(eid) as Answer); setAdvanced(true) }}
               onMove={(eid) => { const e = characters.find((x) => x.id === eid); if (e) move(e) }}
               onArrange={() => { setReading(false); setArranging(true) }} onSetTime={() => setOpen('place')} />

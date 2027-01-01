@@ -6,6 +6,7 @@ import type { CastEntity, Item, Story, StoryUi, WidgetSpec } from '../api'
 import { K } from '../ds'
 import { face, fullTime, scenery, twelve, useNarrow } from '../hooks'
 import { openMenu, toast, type MenuItem } from '../overlay'
+import { usePhone } from '../phone'
 import { t, type Key } from '../strings'
 
 type Kind = WidgetSpec['kind']
@@ -43,12 +44,13 @@ export function Board({ story, people, everyone, itemOf, speaking, active, editi
   const [picked, setPicked] = useState<string>()
   const compact = useNarrow(1280)
   const start = useRef<{ px: number; py: number; x: number; y: number }>(undefined)
-  const edit = (next: WidgetSpec[]) => setDraft(next)
+  const phone = usePhone() // a plain list in a sheet: no free places, and every change is kept at once
+  const edit = (next: WidgetSpec[]) => { setDraft(next); if (phone) onSave({ widgets: next }) }
   if (editing && !draft) setDraft(widgets)
 
   const place = story.place ? itemOf(story.place) : undefined
   const entity = (id?: number) => everyone.find((e) => e.id === id)
-  const visible = (w: WidgetSpec) => editing || w.pinned || (w.kind === 'character' && (w.entity === speaking || active.includes(w.entity ?? -1)))
+  const visible = (w: WidgetSpec) => editing || phone || w.pinned || (w.kind === 'character' && (w.entity === speaking || active.includes(w.entity ?? -1)))
   const at = (w: WidgetSpec) => (moving?.id === w.id ? { x: moving.x, y: moving.y } : w.at ? { x: w.at.x * innerWidth, y: w.at.y * innerHeight } : null)
   const set = (id: string, change: Partial<WidgetSpec>) => edit(widgets.map((w) => (w.id === id ? { ...w, ...change } : w)))
   const snap = (v: number) => Math.round(v / STEP) * STEP
@@ -135,20 +137,21 @@ export function Board({ story, people, everyone, itemOf, speaking, active, editi
   ], t('w.addTitle'))
 
   const cell = (w: WidgetSpec) => {
-    const pos = at(w)
+    const pos = phone ? null : at(w)
+    const loose = editing && !phone
     return (
       <div key={w.id} className={`wcell${editing ? ' is-edit' : ''}${picked === w.id ? ' is-picked' : ''}`} tabIndex={editing ? 0 : undefined}
         onContextMenu={editing ? undefined : (e) => { e.preventDefault(); openMenu(e, widgetMenu(w)) }}
         style={pos ? { position: 'fixed', left: pos.x, top: pos.y, zIndex: moving?.id === w.id ? 30 : 26 } : undefined}
-        onPointerDown={editing ? (e) => {
+        onPointerDown={loose ? (e) => {
           if ((e.target as Element).closest('button')) return
           const r = e.currentTarget.getBoundingClientRect()
           start.current = { px: e.clientX, py: e.clientY, x: r.left, y: r.top }
           e.currentTarget.setPointerCapture(e.pointerId)
           setMoving({ id: w.id, x: r.left, y: r.top })
         } : undefined}
-        onPointerMove={editing ? (e) => { const s = start.current; if (s && moving?.id === w.id) setMoving({ id: w.id, x: s.x + e.clientX - s.px, y: s.y + e.clientY - s.py }) } : undefined}
-        onPointerUp={editing ? () => { if (moving?.id === w.id) drop(w.id, moving.x, moving.y); setMoving(null); start.current = undefined } : undefined}
+        onPointerMove={loose ? (e) => { const s = start.current; if (s && moving?.id === w.id) setMoving({ id: w.id, x: s.x + e.clientX - s.px, y: s.y + e.clientY - s.py }) } : undefined}
+        onPointerUp={loose ? () => { if (moving?.id === w.id) drop(w.id, moving.x, moving.y); setMoving(null); start.current = undefined } : undefined}
         onKeyDown={editing ? (e) => {
           const r = e.currentTarget.getBoundingClientRect()
           if (e.key === ' ') { e.preventDefault(); setPicked(picked === w.id ? undefined : w.id); return }
@@ -163,9 +166,9 @@ export function Board({ story, people, everyone, itemOf, speaking, active, editi
   }
   const shown = widgets.filter(visible)
   // below 1280 (R1) everyone is a row and the clock and music join them in one column
-  const right = shown.filter((w) => !w.at && (compact || w.kind === 'character'))
+  const right = phone ? shown : shown.filter((w) => !w.at && (compact || w.kind === 'character'))
   const left = compact ? [] : shown.filter((w) => !w.at && w.kind !== 'character')
-  const free = shown.filter((w) => w.at)
+  const free = phone ? [] : shown.filter((w) => w.at)
   return (
     <>
       {editing && (

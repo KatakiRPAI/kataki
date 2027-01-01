@@ -62,7 +62,7 @@ export default function Settings() {
       {phone ? <Bar title={t(asked ? `set.n.${panel}` as Key : 'set.nav')} back={asked ? '/settings' : '/you'} /> : <h1 className="pg-title">{t('set.nav')}</h1>}
       <div className={`set${asked ? ' set--open' : ' set--list'}`}>
         <K.SideNav label={t('set.nav')} active={phone ? '' : t(`set.n.${panel}` as Key)}
-          items={PANELS.map((p) => ({ icon: ICONS[p], label: t(`set.n.${p}` as Key), href: `/settings/${p}` }))}
+          items={PANELS.filter((p) => !(phone && p === 'shortcuts')).map((p) => ({ icon: ICONS[p], label: t(`set.n.${p}` as Key), href: `/settings/${p}` }))}
           footer={<K.TextLink icon="spark" href="/settings/about">{t('set.n.new')}</K.TextLink>} />
         <div className="set__panel">
           {panel === 'general' && <General />}

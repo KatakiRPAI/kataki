@@ -185,7 +185,7 @@ export default function Editor() {
               <img src={portraitSrc} alt={f.alt ?? ''} style={K.framed(f.focus, f.zoom, 10)} />
               <div className="col" style={{ gap: 6, flex: 1 }}>
                 <span style={{ fontSize: 14.5, fontWeight: 700 }}>{t('ed.portrait')}</span>
-                <span className="t-meta">{t('ed.portraitMeta', { focus: f.focus ?? '50% 40%' })}</span>
+                <span className="t-meta ed-focusat">{t('ed.portraitMeta', { focus: f.focus ?? '50% 40%' })}</span>
               </div>
               <K.ButtonGroup>
                 <K.Button size="sm" onClick={() => setFocusing({ src: portraitSrc!, name: f.portrait })}>{t('ed.cropFocus')}</K.Button>

@@ -166,7 +166,7 @@ export default function Home() {
       <section className="sec" aria-label={t('home.characters')}>
         <div className="sec-head">
           <h2 className="sec-title">{t('home.characters')}</h2>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row row--wrap" style={{ gap: 8 }}>
             {(['all', 'story', 'drafts'] as const).map((f) => (
               <K.Chip key={f} size="sm" pressed={filter === f} count={counts[f]} onPress={() => setFilter(f)}>
                 {t(f === 'all' ? 'home.filter.all' : f === 'story' ? 'home.filter.inStory' : 'home.filter.drafts')}

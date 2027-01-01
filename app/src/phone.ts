@@ -1,11 +1,11 @@
 // What a phone needs that CSS can't do alone: the keyboard's height, pulling a sheet down to
 // close it, and the phone's own Back button closing what is open.
-import { useEffect, useRef, type RefObject } from 'react'
-import { useNarrow } from './hooks'
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 
-/** The same width as phone.css: below it every screen takes its phone shape. */
-export const usePhone = () => useNarrow(600)
-export const isPhone = () => matchMedia('(max-width: 599px)').matches
+/** The same test as phone.css: a narrow window, or a phone on its side. */
+const PHONE = '(max-width: 599px), (max-height: 499px) and (pointer: coarse)'
+export const isPhone = () => matchMedia(PHONE).matches
+export const usePhone = () => useSyncExternalStore((f) => { const m = matchMedia(PHONE); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, isPhone)
 /** Fingers: opening a page or a sheet must not bring the keyboard up by itself. */
 export const isTouch = () => matchMedia('(pointer: coarse)').matches
 
@@ -16,12 +16,15 @@ const writes = (el: Element | null) => !!el?.matches('textarea, [contenteditable
 function measure() {
   const v = window.visualViewport
   if (!v || v.scale > 1.01) return // pinched in: the page stays as it was
-  root.style.setProperty('--vvh', `${Math.round(v.height)}px`)
-  root.style.setProperty('--vvt', `${Math.round(v.offsetTop)}px`)
+  const zoom = Number(root.style.zoom) || 1 // larger text (Appearance) zooms the page, and these lengths with it
+  root.style.setProperty('--vvh', `${Math.floor(v.height / zoom)}px`)
+  root.style.setProperty('--vvt', `${Math.round(v.offsetTop / zoom)}px`)
   root.toggleAttribute('data-kb', isPhone() && writes(document.activeElement) && v.height < screen.height * 0.72)
 }
 measure()
 visualViewport?.addEventListener('resize', measure)
+let zoomed = root.style.zoom
+new MutationObserver(() => { if (root.style.zoom !== zoomed) { zoomed = root.style.zoom; measure() } }).observe(root, { attributeFilter: ['style'] })
 visualViewport?.addEventListener('scroll', measure)
 addEventListener('focusin', measure)
 addEventListener('focusout', () => setTimeout(measure, 60))
@@ -72,3 +75,9 @@ export function useSheet(box: RefObject<HTMLElement | null>, on: boolean, close:
     }
   }, [box, on])
 }
+
+/** The phone's own bar above the page takes the colour of what is under it. */
+export function useTint(colour: string) {
+  useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour) }, [colour])
+}
+export const GROUND = { night: '#0a1028', day: '#edf2ff', scene: '#1a100b' }

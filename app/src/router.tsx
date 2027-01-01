@@ -6,7 +6,7 @@ import { api } from './api'
 import { K } from './ds'
 import { LibraryProvider, useNarrow } from './hooks'
 import { Menus, Toasts } from './overlay'
-import { usePhone } from './phone'
+import { GROUND, usePhone, useTint } from './phone'
 import { loadPrefs, setPref, skyTheme, usePrefs } from './prefs'
 import { t, type Key } from './strings'
 import Home from './sky/Home'
@@ -91,6 +91,7 @@ function Sky() {
   const theme = skyTheme(prefs)
   const compact = useNarrow(1280) // ROUTES.md › Layout breakpoints: the compact rail below 1280
   const phone = usePhone()
+  useTint(GROUND[theme])
   const flip = (to: string) => {
     if (to === 'Day' || to === 'Night') setPref('appearance.theme', to === 'Day' ? 'day' : 'night')
     if (to === 'Feedback') openFeedback('feedback')

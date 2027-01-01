@@ -152,7 +152,7 @@ function Line({ m, story, signal, advanced, busy, reading, colour, editing, dim,
   // a Texting story: said lines are bubbles (yours on the right); narration, thoughts and whispers stay prose
   const bubbles = texting && !how
   return (
-    <div className={[flash && 'line-flash', bubbles && (m.role === 'user' ? 'txt txt--me' : 'txt')].filter(Boolean).join(' ') || undefined}>
+    <div className={[flash && 'line-flash', newest && 'is-newest', bubbles && (m.role === 'user' ? 'txt txt--me' : 'txt')].filter(Boolean).join(' ') || undefined}>
       <K.ChatLine id={`line-${m.id}`} speaker={String(m.speaker_id ?? m.role)} color={colour} name={who} time={time}
         mode={how} modeNote={how === 'whisper' ? t('line.whisper', { names: list(m.audience ?? []) }) : how === 'think' ? t('line.thought') : undefined}
         exact={m.clock.slice(-5)} timeDetail={fullTime(m.clock, m.date)} text={bubbles ? '' : m.text} dim={dim} tools={tools}

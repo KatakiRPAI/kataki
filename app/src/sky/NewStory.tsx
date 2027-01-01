@@ -96,7 +96,7 @@ export default function NewStory() {
         }
       }
       if (bookId) await api(`/stories/${story.id}`, 'PATCH', { book_id: bookId })
-      navigate(`/story/${story.id}`)
+      navigate(`/story/${story.id}`, { replace: true }) // back from the story is the page before this form
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
