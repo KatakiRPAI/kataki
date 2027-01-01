@@ -7,6 +7,7 @@ import { fullName, isPersona } from '../characters'
 import { K } from '../ds'
 import { face, useLibrary } from '../hooks'
 import { openMenu, Overlay, type MenuItem } from '../overlay'
+import { isPhone, usePhone } from '../phone'
 import { setPref, usePrefs } from '../prefs'
 import { index, lookup, nearly, recent, remember, type Hit } from '../search'
 import { is } from '../shortcuts'
@@ -19,6 +20,8 @@ const subs = new Set<() => void>()
 export const openPalette = (typed = '') => { first = typed; open = true; subs.forEach((f) => f()) }
 const close = () => { open = false; subs.forEach((f) => f()) }
 
+const day = () => document.querySelector('.app')?.getAttribute('data-theme') === 'day'
+
 /** C4: who you play as in new stories. */
 export function personaMenu(at: Element, items: Item[], current: number | null | undefined, go: (to: string) => void) {
   const personas = items.filter(isPersona).sort((a, b) => Number(b.id === current) - Number(a.id === current))
@@ -28,7 +31,14 @@ export function personaMenu(at: Element, items: Item[], current: number | null |
     { divider: true },
     { label: t('pm.new'), icon: 'plus', onSelect: () => go('/you?new=1') },
     { label: t('pm.manage'), icon: 'user', onSelect: () => go('/you') },
-  ], t('pm.title'), { footer: t('pm.foot'), width: 300 })
+    // a phone has no rail, so what stands at its foot is here
+    ...(isPhone() ? [
+      { divider: true },
+      { label: t('title.settings'), icon: 'settings', onSelect: () => go('/settings') },
+      { label: t(day() ? 'pm.night' : 'pm.day'), icon: day() ? 'moon' : 'sun', onSelect: () => setPref('appearance.theme', day() ? 'night' : 'day') },
+      { label: t('pal.feedback'), icon: 'help', onSelect: () => openFeedback('feedback') },
+    ] as MenuItem[] : []),
+  ], t('pm.title'), { footer: isPhone() ? undefined : t('pm.foot'), width: 300 })
 }
 
 type Row = { label: string; icon?: import('../ds/kataki').IconName; who?: string; src?: string; name?: string; meta?: string; shortcut?: string[]; story?: boolean; go: () => void }
@@ -38,6 +48,7 @@ export function Palette() {
   const navigate = useNavigate()
   const { items } = useLibrary()
   const [prefs] = usePrefs()
+  const phone = usePhone()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [mean, setMean] = useState<string>()
@@ -153,6 +164,7 @@ export function Palette() {
       <K.CommandPalette query={q} onQuery={setQ} onKeyDown={keys} label={t('pal.label')} placeholder={t('pal.placeholder')}
         moveLabel={t('pal.move')} openLabel={t('pal.open')} filterLabel={t('pal.filter')}
         groups={groups.map((gr) => ({ title: gr.title, items: gr.rows.map((r) => { n++; const i = n; return { ...r, active: i === at, onSelect: r.go, onHover: () => setAt(i) } }) }))} />
+      {phone && <button type="button" className="pal__close" onClick={close}>{t('pal.close')}</button>}
     </Overlay>
   )
 }

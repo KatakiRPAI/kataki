@@ -10,8 +10,10 @@ import { err } from '../errors'
 import { byShipped, isDraft, said } from '../characters'
 import { storyMenu } from './storyMenu'
 import Top from './Top'
+import { Bar, BarButton } from './Bar'
 import { openFeedback } from './Feedback'
-import { Overlay, withMenu } from '../overlay'
+import { openMenu, Overlay, withMenu } from '../overlay'
+import { usePhone } from '../phone'
 import { setPref, usePrefs } from '../prefs'
 
 type Filter = 'all' | 'story' | 'drafts'
@@ -22,6 +24,7 @@ const quoted = (text: string) => `“${said(text)}”`
 
 export default function Home() {
   const navigate = useNavigate()
+  const phone = usePhone()
   const { items, byId } = useLibrary()
   const [settings] = useLoad(() => api<{ persona?: number }>('/settings'), [])
   const [stories, reloadStories] = useLoad(() => api<StorySummary[]>('/stories'), [])
@@ -48,10 +51,20 @@ export default function Home() {
   const ordered = [...shown].sort((a, b) => (a.id === lead?.lib_item_id ? -1 : b.id === lead?.lib_item_id ? 1 : utc(lastPlayed(b)?.last_at ?? '1970-01-01 00:00:00') - utc(lastPlayed(a)?.last_at ?? '1970-01-01 00:00:00')))
 
   const [crash, setCrash] = useState(() => !!window.kataki?.crashed && !crashSeen.done)
-  if (!stories) return <main className="app__main" aria-label={t('home.label')}><K.Skeleton /></main>
+  const bar = phone && (
+    <Bar title={t('app.short')} mark>
+      <BarButton icon="plus" label={t('home.newThing')} filled onClick={(e) => openMenu(e.currentTarget, [
+        { label: t('pal.newStory'), icon: 'chat', onSelect: () => navigate('/stories/new') },
+        { label: t('pal.newCharacter'), icon: 'user', onSelect: () => navigate('/characters/new') },
+        { label: t('w.newPlace'), icon: 'map-pin', onSelect: () => navigate('/world?new=place') },
+      ], t('home.newThing'))} />
+    </Bar>
+  )
+  if (!stories) return <main className="app__main" aria-label={t('home.label')}>{bar}<K.Skeleton /></main>
 
   const top = (
     <>
+      {bar}
       <Top />
       {crash && hero && <Crashed story={hero} onClose={() => { crashSeen.done = true; setCrash(false) }} onContinue={() => { crashSeen.done = true; navigate(`/story/${hero.id}`) }} />}
     </>
@@ -135,7 +148,7 @@ export default function Home() {
             <K.Eyebrow>{t('home.since')}</K.Eyebrow>
             <span className="t-faint">{t('home.events', { n: since.length, lastPlayed: relative(utc(hero.last_at)) })}</span>
           </div>
-          <div className="home-row" style={{ display: 'flex', gap: 12 }}>
+          <div className="home-row" data-hscroll style={{ display: 'flex', gap: 12 }}>
             {since.map((e) => {
               const who = e.who[0]
               const f = face(byId.get(who?.lib_item_id ?? -1), who?.name)
@@ -161,7 +174,7 @@ export default function Home() {
             ))}
           </div>
         </div>
-        <div className="home-row" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', overflow: 'hidden' }}>
+        <div className="home-row home-row--people" data-hscroll style={{ display: 'flex', gap: 16, alignItems: 'flex-start', overflow: 'hidden' }}>
           {ordered.slice(0, 5).map((c) => {
             const last = lastPlayed(c)
             const featured = c.id === lead?.lib_item_id
@@ -183,7 +196,7 @@ export default function Home() {
             <h2 className="sec-title">{t('home.threads')}</h2>
             <K.TextLink href="/stories">{t('home.allStories')}</K.TextLink>
           </div>
-          <div className="home-row" style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
+          <div className="home-row home-row--stories" style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
             {played.slice(1, 4).map((s) => (
               <a key={s.id} href={`/story/${s.id}`} style={{ flex: '1 1 260px', display: 'flex' }} {...withMenu(() => storyMenu(s, navigate, reloadStories))}>
                 <K.StoryCard title={s.title} book={s.book?.title ?? t('home.noBook')} pinned={s.pinned}

@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { api, mediaUrl, upload, type Book, type Item, type StorySummary } from '../api'
 import { isCharacter } from '../characters'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { Bar, BarButton, PickChip } from './Bar'
 import { face, scenery, useLibrary, useLoad, utc } from '../hooks'
 import { openMenu, Overlay, toast, withMenu, type MenuItem } from '../overlay'
 import { keptAt } from '../online/session'
@@ -86,7 +88,13 @@ export default function World() {
     toast(t('toast.placeDeleted', { name: p.name }), { icon: 'trash', action: t('toast.undo'), onAction: () => setGone((g) => g.filter((x) => x !== p.id)), onDone: () => api(`/library/${p.id}`, 'DELETE').then(reload) })
   }
 
-  const head = (
+  const phone = usePhone()
+  const newThings = (e: { currentTarget: Element }) => openMenu(e.currentTarget, [
+    { label: t('w.newPlace'), icon: 'map-pin', onSelect: () => setOpen({ kind: 'newPlace' }) },
+    { label: t('w.newPlot'), icon: 'feather', onSelect: () => setOpen({ kind: 'newPlot' }) },
+    { label: t('w.newBook'), icon: 'book', onSelect: () => setOpen({ kind: 'newBook' }) },
+  ], t('home.newThing'))
+  const head = phone ? <Bar title={t('w.title')}><BarButton icon="plus" filled label={t('home.newThing')} onClick={newThings} /></Bar> : (
     <div className="pg-head">
       <div><h1 className="pg-title">{t('w.title')}</h1><p className="pg-sub">{t('w.sub')}</p></div>
       <div className="row" style={{ gap: 10 }}>
@@ -144,7 +152,23 @@ export default function World() {
       <Top />
       {head}
       <div className="w-grid">
-        <nav aria-label={t('w.books')} className="tree">
+        {phone ? (
+          <div className="finder">
+            <K.Segmented label={t('w.show')} options={[t('w.all'), t('w.places'), t('w.plots')]} value={t(`w.${show}` as Key)}
+              onChange={(v) => setShow(v === t('w.places') ? 'places' : v === t('w.plots') ? 'plots' : 'all')} />
+            <div className="chips" data-hscroll>
+              <PickChip icon="book" title={t('w.books')} value={where} onPick={(v) => setWhere(v as typeof where)} options={[
+                ['all', t('w.everything'), count('all')],
+                ...(books ?? []).flatMap((b) => [[`book:${b.id}`, b.title, count(`book:${b.id}`)], ...bookStories(b).map((s) => [`story:${s.id}`, `— ${s.title}`, count(`story:${s.id}`)])] as [string, string, number][]),
+                ['none', t('w.noBook'), count('none')],
+              ]} />
+              <PickChip icon="users" title={t('w.whoKnows')} value={String(who ?? '')} onPick={(v) => setWho(v ? Number(v) : undefined)}
+                options={[['', t('w.anyone')], ...items.filter(isCharacter).map((c) => [String(c.id), c.name] as [string, string])]} />
+              <PickChip icon="filter" title={t('chars.sortBy')} value={sort} onPick={(v) => setSort(v as Sort)} options={(['used', 'made', 'name'] as Sort[]).map((s) => [s, t(`w.sort.${s}` as Key)])} />
+              {(() => { const b = books?.find((x) => where === `book:${x.id}`); return b && <button type="button" className="pick" aria-label={t('chars.more', { name: b.title })} onClick={(e) => openMenu(e.currentTarget, bookMenu(b), b.title)}><K.Icon name="dots" size={18} /></button> })()}
+            </div>
+          </div>
+        ) : <nav aria-label={t('w.books')} className="tree">
           <button type="button" aria-current={where === 'all' ? 'page' : undefined} onClick={() => setWhere('all')}><K.Icon name="globe" size={16} />{t('w.everything')}<span className="tree__n">{count('all')}</span></button>
           {(books ?? []).length > 0 && <div className="tree__h">{t('w.books')}</div>}
           {(books ?? []).map((b) => (
@@ -164,10 +188,10 @@ export default function World() {
           <div className="row row--wrap" style={{ gap: 6, padding: '0 6px' }}>
             {items.filter(isCharacter).map((c) => <K.Chip key={c.id} {...face(c)} size="sm" pressed={who === c.id} onPress={() => setWho(who === c.id ? undefined : c.id)}>{c.name}</K.Chip>)}
           </div>
-        </nav>
+        </nav>}
         <div className="col" style={{ gap: 22, minWidth: 0 }}>
-          {where !== 'all' && <K.Breadcrumbs items={crumbs} />}
-          <div className="row" style={{ justifyContent: 'space-between' }}>
+          {where !== 'all' && !phone && <K.Breadcrumbs items={crumbs} />}
+          {!phone && <div className="row" style={{ justifyContent: 'space-between' }}>
             <K.Tabs label={t('w.show')} size="sm" tabs={[t('w.all'), t('w.places'), t('w.plots')]} value={t(`w.${show}` as Key)}
               counts={{ [t('w.all')]: places.length + plots.length, [t('w.places')]: places.length, [t('w.plots')]: plots.length }}
               onChange={(v) => setShow(v === t('w.places') ? 'places' : v === t('w.plots') ? 'plots' : 'all')} />
@@ -178,7 +202,7 @@ export default function World() {
                 onChange={(v) => setSort((['used', 'made', 'name'] as Sort[]).find((s) => t(`w.sort.${s}` as Key) === v) ?? 'used')} />
              </div>
             </div>
-          </div>
+          </div>}
           {!groups.length && <p className="t-meta">{t('w.nothingHere')}</p>}
           {groups.map(([title, bookId, list]) => (
             <section key={title} className="sec" aria-label={title}>

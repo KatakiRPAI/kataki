@@ -4,6 +4,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type Feelings, type Item, type KnownMemory, type Profile as Profiled, type StorySummary } from '../api'
 import { fullName, pronoun, storiesWith, tagline } from '../characters'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { ActBar, BarButton, SubTop } from './Bar'
 import { face, scenery, useLibrary, useLoad, utc, useTitle } from '../hooks'
 import { openMenu, Overlay, toast, type MenuItem } from '../overlay'
 import { relative, t, type Key } from '../strings'
@@ -30,6 +32,7 @@ export const lines = (c: Item) =>
 const meter = (n: number) => Math.max(0, Math.min(100, 50 + n * 10))
 
 export default function Profile() {
+  const phone = usePhone()
   const id = Number(useParams().id)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -86,7 +89,10 @@ export default function Profile() {
 
   return (
     <main className="app__main" aria-label={c.name} style={{ gap: 28 }}>
-      <K.TopBar back={t('pf.back')} backHref="/characters" />
+      <SubTop back={t('pf.back')} href="/characters" title={c.name}>
+        <button type="button" className="bar__btn" aria-label={t('pf.fav')} aria-pressed={!!c.data.favourite} onClick={fav}><K.Icon name="star" size={22} /></button>
+        <BarButton icon="dots" label={t('pf.more', { name: c.name })} onClick={(e) => openMenu(e.currentTarget, menu())} />
+      </SubTop>
       <section className="pf-head">
         {art ? <img src={art} alt={c.data.alt ?? c.name} className="pf-portrait" style={K.framed(c.data.focus ?? (f.who ? K.ART[f.who]?.focus : undefined), c.data.zoom, 16)} />
           : <div className="pf-portrait pf-portrait--none" aria-hidden="true">{c.name[0]}</div>}
@@ -95,12 +101,17 @@ export default function Profile() {
           <h1 className="pf-name">{fullName(c)}</h1>
           {tagline(c) && <p className="pf-tagline">{tagline(c)}</p>}
           {c.tags.length > 0 && <div className="row" style={{ gap: 8 }}>{c.tags.map((tg) => <K.Tag key={tg}>{tg}</K.Tag>)}</div>}
-          <div className="row" style={{ gap: 12 }}>
+          {phone ? (
+            <ActBar>
+              <K.Button size="lg" variant={latest ? 'secondary' : 'primary'} href={`/stories/new?with=${c.id}`}>{t('pf.newStory')}</K.Button>
+              {latest && <K.Button variant="primary" size="lg" href={`/story/${latest.id}`}>{t('pf.continue')}</K.Button>}
+            </ActBar>
+          ) : <div className="row" style={{ gap: 12 }}>
             {latest && <K.Button variant="primary" size="lg" href={`/story/${latest.id}`}>{t('pf.continue')}</K.Button>}
             <K.Button size="lg" href={`/stories/new?with=${c.id}`}>{t('pf.newStory')}</K.Button>
             <K.IconButton icon="star" label={t('pf.fav')} pressed={!!c.data.favourite} onClick={fav} />
             <span onClick={(e) => openMenu(e.currentTarget, menu())}><K.IconButton icon="dots" label={t('pf.more', { name: c.name })} /></span>
-          </div>
+          </div>}
           <K.StatRow stats={[[String(theirs.length), t('pf.stat.stories')], [String(theirs.reduce((n, s) => n + s.messages, 0)), t('pf.stat.lines')], [String(placeItems.length), t('pf.stat.places')]]}>
             {firstPlayed && <K.Stat value={new Date(utc(firstPlayed.created_at)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} label={t('pf.stat.since')} />}
           </K.StatRow>

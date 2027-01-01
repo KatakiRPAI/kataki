@@ -4,6 +4,8 @@ import { useBlocker, useNavigate, useParams } from 'react-router'
 import { api, mediaUrl, upload, type Item, type Pronouns, type RoleRow, type StorySummary } from '../api'
 import { storiesWith } from '../characters'
 import { K } from '../ds'
+import { usePhone } from '../phone'
+import { ActBar, SubTop } from './Bar'
 import { useLibrary, useLoad, utc, useTitle } from '../hooks'
 import { Overlay } from '../overlay'
 import { keptAt } from '../online/session'
@@ -148,6 +150,7 @@ export default function Editor() {
     setFocusing({ src: mediaUrl(made.name), name: made.name })
   }
 
+  const phone = usePhone()
   const ready = nameOk
   const readyTone = edit ? 'info' : ready ? 'ok' : 'bad'
   const readyTitle = edit ? t('ed.ready.edit', { p }) : ready ? t('ed.ready.ok') : t('ed.ready.no')
@@ -158,10 +161,10 @@ export default function Editor() {
   return (
     <main className="app__main" aria-label={edit ? t('ed.editTitle', { name: firstLoad.name }) : t('ed.newTitle')} style={{ gap: 26 }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); choose(e.dataTransfer.files[0]) }}>
-      <K.TopBar back={t('pf.back')} backHref={edit ? `/characters/${id}` : '/characters'} />
+      <SubTop back={t('pf.back')} href={edit ? `/characters/${id}` : '/characters'} title={t(edit ? 'ed.bar' : 'title.newCharacter')} late={false} />
       <div className="pg-head">
         <div>
-          <h1 className="pg-title">{edit ? t('ed.editTitle', { name: firstLoad.name }) : t('ed.newTitle')}</h1>
+          <h1 className="pg-title pg-title--sub">{edit ? t('ed.editTitle', { name: firstLoad.name }) : t('ed.newTitle')}</h1>
           <p className="pg-sub">{edit ? t('ed.editSub', { date: new Date(utc(item!.created_at)).toLocaleDateString('en-GB', { dateStyle: 'medium' }), stories: theirs.length }) : t('ed.newSub')}</p>
         </div>
         {!edit && <K.Button icon="download" href="/characters">{t('ed.import')}</K.Button>}
@@ -287,7 +290,13 @@ export default function Editor() {
               badge={!f.secret.trim() ? t('chars.badge.draft') : undefined} alt={f.alt} />
           </div>
           <K.Callout tone={readyTone} title={readyTitle}>{readyText}</K.Callout>
-          {edit ? (
+          {phone ? (
+            <ActBar>
+              {edit && dirty && <K.Button size="lg" onClick={() => setF(firstLoad)}>{t('ed.discard')}</K.Button>}
+              {edit ? <K.Button variant="primary" size="lg" disabled={!dirty || !nameOk} loading={saving} onClick={() => saveAndGo()}>{t('ed.save')}</K.Button>
+                : <K.Button variant="primary" size="lg" loading={saving} onClick={() => saveAndGo()}>{nameOk ? t('ed.create', { name: f.name.trim() }) : t('ed.createBare')}</K.Button>}
+            </ActBar>
+          ) : edit ? (
             <>
               {dirty && <span className="t-meta">{t('ed.unsaved', { n: sections.length })} · {sections.map((s) => t(SECTIONS.find(([x]) => x === s)![1])).join(', ')}</span>}
               <K.Button variant="primary" size="lg" full disabled={!dirty || !nameOk} loading={saving} onClick={() => saveAndGo()}>{t('ed.save')}</K.Button>

@@ -6,6 +6,7 @@ import { api } from './api'
 import { K } from './ds'
 import { LibraryProvider, useNarrow } from './hooks'
 import { Menus, Toasts } from './overlay'
+import { usePhone } from './phone'
 import { loadPrefs, setPref, skyTheme, usePrefs } from './prefs'
 import { t, type Key } from './strings'
 import Home from './sky/Home'
@@ -20,6 +21,7 @@ import World from './sky/World'
 import You from './sky/You'
 import Search from './sky/Search'
 import FirstRun, { ModelGone, Opening } from './sky/FirstRun'
+import { PagePlace, Tabs } from './sky/Bar'
 import { Palette } from './sky/Palette'
 import { Feedback, openFeedback } from './sky/Feedback'
 import { checkBadges } from './sky/Badges'
@@ -88,6 +90,7 @@ function Sky() {
   useEffect(() => { if (loaded) checkBadges().catch(() => {}) }, [loaded])
   const theme = skyTheme(prefs)
   const compact = useNarrow(1280) // ROUTES.md › Layout breakpoints: the compact rail below 1280
+  const phone = usePhone()
   const flip = (to: string) => {
     if (to === 'Day' || to === 'Night') setPref('appearance.theme', to === 'Day' ? 'day' : 'night')
     if (to === 'Feedback') openFeedback('feedback')
@@ -96,9 +99,9 @@ function Sky() {
   return (
     <div data-theme={theme} className={`app${compact ? ' app--compact' : ''}`}>
       <div className="app__sky"><K.Sky stars={prefs['appearance.stars'] === false ? 0 : undefined} /></div>
-      <div className="app__rail">
+      {phone ? <><PagePlace /><Tabs /></> : <div className="app__rail">
         <K.Rail compact={compact} active={(ACTIVE[at] ?? 'none') as 'Home'} theme={theme} hrefs={{ ...RAIL, Settings: `/settings/${lastSettings.panel}` }} onNavigate={flip} />
-      </div>
+      </div>}
       <Outlet />
     </div>
   )
