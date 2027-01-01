@@ -101,7 +101,7 @@ export default function Home() {
         )}
         <section className="sec" aria-label={t('home.empty.nothing')}>
           <h2 className="sec-title">{t('home.empty.nothing')}</h2>
-          <div className="row" style={{ gap: 16, alignItems: 'stretch' }}>
+          <div className="row home-doors" style={{ gap: 16, alignItems: 'stretch' }}>
             <K.DoorCard icon="feather" eyebrow={t('home.door.writeTag')} title={t('home.door.write')} actions={<K.Button size="sm" href="/characters/new">{t('home.newCharacter')}</K.Button>}>{t('home.door.writeBody')}</K.DoorCard>
             <K.DoorCard icon="download" eyebrow={t('home.door.importTag')} title={t('home.door.import')} actions={<K.Button size="sm" href="/characters?import=1">{t('fr.importBtn')}</K.Button>}>{t('home.door.importBody')}</K.DoorCard>
             <K.DoorCard icon="map" eyebrow={t('home.door.placeTag')} title={t('home.door.place')} actions={<K.Button size="sm" href="/world?new=place">{t('w.newPlace')}</K.Button>}>{t('home.door.placeBody')}</K.DoorCard>
@@ -134,7 +134,7 @@ export default function Home() {
         lastLine={hero.last_line ? quoted(hero.last_line.text) : t('home.noLine')}
         {...(() => { const f = face(byId.get(lead?.lib_item_id ?? -1), lead?.name); return { who: f.who, avatarSrc: f.src, avatarName: f.name } })()}
         stats={t('home.stats', { memories: heroPerson?.remembers ?? 0, changed: hero.new_events })}
-        where={t('home.where', { relative: hero.date, place: hero.place?.name ?? '', time: twelve(hero.clock) })}
+        where={[hero.date, hero.place?.name, twelve(hero.clock)].filter(Boolean).join(' · ')}
         {...(() => { const s = scenery(place); return { place: s.place ?? '', placeSrc: s.src } })()}
         caption={hero.scene_title ?? undefined}
         placeAlt={hero.place?.name}

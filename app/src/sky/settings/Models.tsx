@@ -246,7 +246,7 @@ function AddApi({ onClose, onAdded }: { onClose: () => void; onAdded: () => void
   }
   return (
     <Overlay onClose={cancel}>
-      <K.Dialog icon="globe" size="lg" title={t('api.title')} description={t('api.desc')} note={t('fr.keyStored', { os: /Win/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : 'other' })} onClose={cancel}
+      <K.Dialog icon="globe" size="lg" title={t('api.title')} description={t('api.desc')} note={t('fr.keyStored', { os: /Win/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other' })} onClose={cancel}
         actions={[
           <K.Button key="c" variant="ghost" onClick={cancel}>{t('api.cancel')}</K.Button>,
           made?.models.length ? <K.Button key="a" variant="primary" disabled={!model} onClick={add}>{t('api.add')}</K.Button>

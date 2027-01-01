@@ -207,7 +207,7 @@ function Server() {
 }
 
 const SERVICES: [string, string, string][] = [['OpenRouter', 'api.openrouter', 'https://openrouter.ai/api/v1'], ['OpenAI', 'api.openai', 'https://api.openai.com/v1'], ['Anthropic', 'api.anthropic', 'https://api.anthropic.com/v1'], ['Other', 'fr.otherService', '']]
-const KEYCHAIN = /Win/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : 'other'
+const KEYCHAIN = /Win/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other'
 
 /** B4: an online model by key. */
 function Online() {

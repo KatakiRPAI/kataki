@@ -49,7 +49,7 @@ export function useSheet(box: RefObject<HTMLElement | null>, on: boolean, close:
       const at = e.target as Element
       sheet = at.closest<HTMLElement>('[data-sheet] > .k-menu, .ov__win:not(.ov__win--top) > *, .ov__at > *')
       // from its top edge or its heading; further down, a finger scrolls the sheet
-      if (!sheet || e.touches[0].clientY - sheet.getBoundingClientRect().top > 76 || at.closest('input, textarea, select')) { sheet = null; return }
+      if (!sheet || e.touches[0].clientY - sheet.getBoundingClientRect().top > 76 || sheet.scrollTop > 0 || at.closest('input, textarea, select')) { sheet = null; return }
       y0 = e.touches[0].clientY; t0 = e.timeStamp; dy = 0
     }
     const move = (e: TouchEvent) => {

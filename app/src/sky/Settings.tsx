@@ -81,7 +81,7 @@ export default function Settings() {
   )
 }
 
-const OS = navigator.userAgent.includes('Windows') ? 'win' : navigator.userAgent.includes('Mac') ? 'mac' : 'other'
+const OS = navigator.userAgent.includes('Windows') ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other'
 
 function General() {
   const { items } = useLibrary()
