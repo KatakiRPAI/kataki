@@ -14,7 +14,7 @@ updates:
       app-minor:
         update-types: [minor, patch]
     ignore:
-      # Electron is pinned on purpose (44.4.1): moving it is a reviewed PR of its own.
+      # Electron is pinned on purpose (44.13.3): moving it is a reviewed PR of its own.
       # Security updates still arrive; this only stops routine version bumps.
       - dependency-name: electron
       # the types follow the Node the app runs on (24), not the newest Node
